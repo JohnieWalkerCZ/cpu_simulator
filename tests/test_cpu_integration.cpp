@@ -2,11 +2,58 @@
 #include "core/cpu.hpp"
 #include <cassert>
 #include <iostream>
+#include <stdexcept>
+#include <string>
 #include <vector>
 
 int main() {
     try {
         auto cfg = Config::from_file("../configs/8bit.json");
+
+        // ==========================================
+        // Test 0: End-to-end realistic JSON profiles
+        // ==========================================
+        {
+            auto realistic8 = Config::from_file("../configs/8bit_realistic.json");
+            assert(realistic8.validate());
+            CPU cpu8(realistic8);
+            Assembler assembler8(realistic8);
+            cpu8.load_program(assembler8.assemble(
+                                  "LDI R0, 0x2A\n"
+                                  "STOREI R0, 0x2000\n"
+                                  "HLT\n",
+                                  0),
+                              0);
+            cpu8.reset();
+            cpu8.run(100);
+            assert(cpu8.is_halted());
+            assert(cpu8.get_memory().read(0x2000) == 0x2A);
+            assert(cpu8.get_memory().get_statistics().cache_misses > 0);
+            assert(cpu8.get_executor().get_stats().pipeline_flushes == 0);
+
+            std::string uart_output;
+            for (auto &peripheral : cpu8.get_peripherals()) {
+                if (peripheral.get_name() == "UART") {
+                    peripheral.set_host_print_hook(
+                        [&](char c) { uart_output += c; });
+                    peripheral.set_host_pop_hook([]() -> char { return 'B'; });
+                }
+            }
+            cpu8.get_memory().write(0x00AA, 'A');
+            cpu8.step_uop();
+            assert(uart_output == "A");
+            assert(cpu8.get_memory().read(0x00AB) == 'B');
+
+            auto realistic4 = Config::from_file("../configs/4bit_realistic.json");
+            assert(realistic4.validate());
+            CPU cpu4(realistic4);
+            Assembler assembler4(realistic4);
+            cpu4.load_program(assembler4.assemble("HLT\n", 0), 0);
+            cpu4.reset();
+            cpu4.run(20);
+            assert(cpu4.is_halted());
+            std::cout << "Integration Test 0 (Realistic profiles) passed.\n";
+        }
 
         // ==========================================
         // Test 1: Fibonacci Loop
@@ -142,7 +189,69 @@ int main() {
         }
 
         // ==========================================
-        // Test 4: End-to-end execution with a >64-bit register
+        // Test 4: Configurable pipeline hazards and branch prediction
+        // ==========================================
+        {
+            Config pipeline_cfg = cfg;
+            pipeline_cfg.pipeline.enabled = true;
+            pipeline_cfg.pipeline.forwarding = false;
+            pipeline_cfg.pipeline.branch_prediction = true;
+            pipeline_cfg.pipeline.predictor = "not-taken";
+            pipeline_cfg.pipeline.data_hazard_stall = 1;
+            pipeline_cfg.pipeline.branch_flush_cycles = 2;
+            CPU cpu(pipeline_cfg);
+            Assembler assembler(pipeline_cfg);
+            cpu.load_program(assembler.assemble(
+                                 "LDI R0, 1\n"
+                                 "LDI R1, 2\n"
+                                 "ADD R0, R1\n"
+                                 "JMP done\n"
+                                 "done:\n"
+                                 "HLT\n",
+                                 0),
+                             0);
+            cpu.reset();
+            cpu.run(100);
+            assert(cpu.is_halted());
+            assert(cpu.get_executor().get_stats().pipeline_stalls > 0);
+            assert(cpu.get_executor().get_stats().branch_predictions > 0);
+            std::cout << "Integration Test 4 (Pipeline model) passed.\n";
+        }
+
+        // ==========================================
+        // Test 5: Privileged micro-operation protection
+        // ==========================================
+        {
+            Config privilege_cfg = cfg;
+            privilege_cfg.privilege.enabled = true;
+            privilege_cfg.privilege.initial_mode = "user";
+            for (auto &instruction : privilege_cfg.instructions) {
+                if (instruction.name == "PUSH") {
+                    for (auto &uop : instruction.microcode) {
+                        if (uop.action == "mem_write")
+                            uop.args["privileged"] = "true";
+                    }
+                }
+            }
+            CPU cpu(privilege_cfg);
+            Assembler assembler(privilege_cfg);
+            cpu.load_program(assembler.assemble("LDI R0, 1\nPUSH R0\nHLT\n", 0),
+                             0);
+            cpu.reset();
+            cpu.step();
+            bool faulted = false;
+            try {
+                cpu.step();
+            } catch (const std::runtime_error &e) {
+                faulted = std::string(e.what()).find("Privilege Fault") !=
+                          std::string::npos;
+            }
+            assert(faulted);
+            std::cout << "Integration Test 5 (Privilege model) passed.\n";
+        }
+
+        // ==========================================
+        // Test 6: End-to-end execution with a >64-bit register
         // ==========================================
         {
             nlohmann::json wide_j = {
@@ -480,6 +589,25 @@ int main() {
                    sp_before); // CALL/RET + balanced PUSH/POP: SP unchanged
             std::cout << "Integration Test 8 (MUL/SHL/AND subroutine, "
                         "16bit.json) passed.\n";
+        }
+
+        // ==========================================
+        // Test 9: STOREI writes to the 8-bit configuration's RAM segment
+        // ==========================================
+        {
+            CPU cpu(cfg);
+            Assembler assembler(cfg);
+            auto code = assembler.assemble(
+                "LDI R0, 42\n"
+                "STOREI R0, 0x2000\n"
+                "HLT\n",
+                0);
+            cpu.load_program(code, 0);
+            cpu.reset();
+            cpu.run(1000);
+
+            assert(cpu.get_memory().read(0x2000) == 42);
+            std::cout << "Integration Test 9 (STOREI RAM write) passed.\n";
         }
 
         std::cout << "All CPU integration tests passed successfully!\n";

@@ -1,0 +1,21 @@
+flowchart LR
+    C[Konfigurace JSON] --> R[Registry]
+    C --> M[Paměť]
+    C --> A[ALU]
+    C --> E[Executor]
+    E --> R
+    E --> M
+    E --> A
+    M --> IO[MMIO periferie]
+    R -->|PC, SP, FLAGS| E
+    E -->|mikrooperace| R
+    E -->|čtení / zápis| M
+
+    classDef config fill:#eceff1,stroke:#37474f,stroke-width:2px;
+    classDef core fill:#e1f5fe,stroke:#01579b,stroke-width:2px;
+    classDef memory fill:#e8f5e9,stroke:#2e7d32,stroke-width:2px;
+    classDef io fill:#f3e5f5,stroke:#4a148c,stroke-width:2px;
+    class C config;
+    class R,A,E core;
+    class M memory;
+    class IO io;

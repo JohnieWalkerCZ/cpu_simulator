@@ -1,0 +1,26 @@
+flowchart LR
+    J[JSON konfigurace] --> P[Config::from_file]
+    P --> V[Validace architektury]
+    V -->|chyba| E[Diagnostická chyba]
+    V -->|platná konfigurace| C[Config]
+    C --> R[RegisterFile]
+    C --> M[Memory]
+    C --> A[ALU]
+    C --> X[Executor + Decoder]
+    C --> D[Deklarativní periferie]
+    R --> CPU[CPU simulátor]
+    M --> CPU
+    A --> CPU
+    X --> CPU
+    D --> CPU
+    CPU --> GUI[GUI a vizualizace]
+
+    classDef input fill:#eceff1,stroke:#37474f,stroke-width:2px;
+    classDef process fill:#fff3e0,stroke:#e65100,stroke-width:2px;
+    classDef core fill:#e1f5fe,stroke:#01579b,stroke-width:2px;
+    classDef output fill:#e8f5e9,stroke:#2e7d32,stroke-width:2px;
+    class J input;
+    class P,V process;
+    class E input;
+    class C,R,M,A,X,D,CPU core;
+    class GUI output;

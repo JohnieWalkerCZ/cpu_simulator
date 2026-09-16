@@ -168,6 +168,21 @@ int main() {
             assert(!opcode_width_cfg.validate());
         }
 
+        // Bundled realistic starter configurations remain valid and expose
+        // their architecture width and optional alignment feature.
+        {
+            Config cfg4 = Config::from_file("../configs/4bit_realistic.json");
+            Config cfg8 = Config::from_file("../configs/8bit_realistic.json");
+    assert(cfg4.validate() && cfg4.data_width == 4);
+    assert(cfg8.validate() && cfg8.data_width == 8);
+    assert(cfg8.mmu_enabled && cfg8.tlb_enabled && cfg8.cache.enabled);
+    assert(cfg8.interrupt_vectors.size() == 2);
+    assert(cfg8.pipeline.enabled && cfg8.pipeline.branch_prediction);
+    assert(cfg8.privilege.enabled && cfg8.atomics_enabled && cfg8.dma_enabled);
+            assert(!cfg4.enforce_alignment);
+            assert(cfg8.enforce_alignment);
+        }
+
         std::cout << "Config parser unit tests passed successfully!\n";
         return 0;
     } catch (const std::exception &e) {

@@ -54,6 +54,16 @@ int main(int argc, char **argv) {
     ImGui_ImplOpenGL3_Init("#version 130");
 
     GUIState gui;
+    cpu.get_executor().set_watchpoint_callback(
+        [&gui](word_t address, bool is_write) {
+            const auto &watchpoints =
+                is_write ? gui.write_watchpoints : gui.read_watchpoints;
+            if (watchpoints.count(address)) {
+                gui.is_running = false;
+                gui.last_watchpoint_hit = address;
+                gui.last_watchpoint_write = is_write;
+            }
+        });
     ApplyTheme(gui.active_theme);
     bool done = false;
 

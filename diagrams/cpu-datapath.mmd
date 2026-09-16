@@ -1,0 +1,25 @@
+flowchart LR
+    PC[PC] --> IM[Instrukční paměť]
+    IM --> IR[Instrukční registr]
+    IR --> DEC[Dekodér]
+    DEC --> CTRL[Řídicí jednotka]
+    CTRL --> RF[Soubor registrů]
+    RF <-->|operandy / výsledek| ALU[ALU]
+    ALU --> FLAGS[FLAGS]
+    RF -->|data| DBUS[Datová sběrnice]
+    DBUS --> MEM[Paměť dat]
+    PC -->|adresa| ABUS[Adresní sběrnice]
+    ABUS --> MEM
+    MEM -->|MMIO| IO[Periferie]
+    CTRL -->|mikrooperace| RF
+
+    classDef state fill:#f3e5f5,stroke:#4a148c,stroke-width:2px;
+    classDef control fill:#fff3e0,stroke:#e65100,stroke-width:2px;
+    classDef datapath fill:#e1f5fe,stroke:#01579b,stroke-width:2px;
+    classDef bus fill:#eceff1,stroke:#37474f,stroke-width:2px;
+    classDef io fill:#e8f5e9,stroke:#2e7d32,stroke-width:2px;
+    class PC,IM,IR,FLAGS state;
+    class DEC,CTRL control;
+    class RF,ALU,MEM datapath;
+    class DBUS,ABUS bus;
+    class IO io;

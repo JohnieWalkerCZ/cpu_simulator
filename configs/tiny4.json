@@ -32,6 +32,13 @@
         "expression": "a - b", 
         "flag_rules": { "Z": "result_zero", "C": "carry_sub" },
         "latency": 1 
+      },
+      {
+        "name": "VASEK",
+        "code": 2,
+        "expression": "(a / b) + b - a",
+        "flag_rules": { "Z": "result_zero" },
+        "latency": 1
       }
     ]
   },
@@ -51,6 +58,14 @@
         "encoding": [1, "dest", "src"],
         "microcode": [
           { "action": "alu", "op": "ADD_OP", "a": "@dest", "b": "@src", "out": "@dest", "update_flags": "true" }
+        ]
+      },
+      {
+        "name": "VAS",
+        "opcode": 2,
+        "encoding": [2, "dest", "src"],
+        "microcode": [
+          { "action": "alu", "op": "VASEK", "a": "@dest", "b": "@src", "out": "@dest", "update_flags": "true" }
         ]
       },
       {

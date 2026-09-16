@@ -9,6 +9,10 @@ DeclarativePeripheral::DeclarativePeripheral(CPU &cpu, const PeripheralDef &def)
     for (const auto &r : def.registers) {
         registers_[r.name] = r.initial;
     }
+    if (def.parameters.count("rx_fifo_size"))
+        rx_fifo_size_ = static_cast<size_t>(parse_word(def.parameters.at("rx_fifo_size")));
+    if (def.parameters.count("tx_fifo_size"))
+        tx_fifo_size_ = static_cast<size_t>(parse_word(def.parameters.at("tx_fifo_size")));
 }
 
 void DeclarativePeripheral::reset() {
@@ -17,6 +21,8 @@ void DeclarativePeripheral::reset() {
     for (const auto &r : def_.registers) {
         registers_[r.name] = r.initial;
     }
+    rx_fifo_.clear();
+    tx_fifo_.clear();
 }
 
 word_t DeclarativePeripheral::get_var(const std::string &name, word_t ctx) {
@@ -193,9 +199,16 @@ class ExprParser {
                 if (id == "sys_read")
                     return periph->cpu_.get_memory().read(arg);
                 if (id == "host_pop_char") {
-                    char c = 0;
-                    if (periph->host_pop_)
-                        c = periph->host_pop_();
+                    if (periph->rx_fifo_size_ > 0) {
+                        if (periph->rx_fifo_.empty() && periph->host_pop_)
+                            periph->rx_fifo_.push_back(periph->host_pop_());
+                        if (periph->rx_fifo_.empty())
+                            return 0;
+                        char c = periph->rx_fifo_.front();
+                        periph->rx_fifo_.pop_front();
+                        return static_cast<word_t>(c);
+                    }
+                    char c = periph->host_pop_ ? periph->host_pop_() : 0;
                     return static_cast<word_t>(c);
                 }
                 return 0;
@@ -245,11 +258,24 @@ void DeclarativePeripheral::execute_ast(const nlohmann::json &ast,
 
             if (func == "trigger_interrupt" && args.size() >= 1)
                 cpu_.trigger_interrupt(static_cast<int>(args[0]));
+            else if (func == "dma_copy" && args.size() >= 3 &&
+                     cpu_.get_config().dma_enabled)
+                cpu_.get_memory().dma_copy(args[0], args[1],
+                                           static_cast<size_t>(args[2]));
             else if (func == "sys_write" && args.size() >= 2)
                 cpu_.get_memory().write(args[0], args[1]);
             else if (func == "host_print" && args.size() >= 1) {
-                if (host_print_)
-                    host_print_((char)args[0]);
+                char c = static_cast<char>(args[0]);
+                if (tx_fifo_size_ > 0) {
+                    if (tx_fifo_.size() == tx_fifo_size_ && host_print_) {
+                        host_print_(tx_fifo_.front());
+                        tx_fifo_.pop_front();
+                    }
+                    if (tx_fifo_.size() < tx_fifo_size_)
+                        tx_fifo_.push_back(c);
+                } else if (host_print_) {
+                    host_print_(c);
+                }
             }
         }
     }
@@ -258,6 +284,10 @@ void DeclarativePeripheral::execute_ast(const nlohmann::json &ast,
 void DeclarativePeripheral::tick() {
     if (!def_.tick_behavior.is_null()) {
         execute_ast(def_.tick_behavior, 0);
+    }
+    if (tx_fifo_size_ > 0 && !tx_fifo_.empty() && host_print_) {
+        host_print_(tx_fifo_.front());
+        tx_fifo_.pop_front();
     }
 }
 

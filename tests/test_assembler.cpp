@@ -100,7 +100,28 @@ int main() {
             assert(equ_code == literal_code);
         }
 
-        // 6. Test .db emits raw bytes and advances the address counter
+        // 6. Test hexadecimal and binary immediate prefixes
+        {
+            auto code = assembler.assemble(
+                "LDI R0, 0b10101010\n"
+                "LDI R1, #0x2A\n"
+                "HLT\n",
+                0);
+            auto decimal_code = assembler.assemble(
+                "LDI R0, 170\n"
+                "LDI R1, 42\n"
+                "HLT\n",
+                0);
+            assert(code == decimal_code);
+        }
+
+        // 6b. STOREI accepts a full 16-bit address immediate.
+        {
+            auto code = assembler.assemble("STOREI R0, 0x2000\n", 0);
+            assert(code.size() == 4);
+        }
+
+        // 7. Test .db emits raw bytes and advances the address counter
         {
             std::string db_source = "data:\n"
                                     "  .db 0x41, 66, 0x43\n"

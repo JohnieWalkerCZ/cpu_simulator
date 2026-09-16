@@ -1,0 +1,64 @@
+#include "core/assembly/assembler.hpp"
+#include "core/cpu.hpp"
+#include <cassert>
+#include <fstream>
+#include <iostream>
+#include <iterator>
+
+int main() {
+    try {
+        Config cfg = Config::from_file("../configs/8bit.json");
+        CPU cpu(cfg);
+        Assembler assembler(cfg);
+
+        word_t watched_address = 0xFFFE;
+        bool read_hit = false;
+        bool write_hit = false;
+        cpu.get_executor().set_watchpoint_callback(
+            [&](word_t address, bool is_write) {
+                if (address != watched_address)
+                    return;
+                (is_write ? write_hit : read_hit) = true;
+            });
+
+        auto code = assembler.assemble(
+            "LDI R0, 0x2A\n"
+            "PUSH R0\n"
+            "POP R2\n"
+            "HLT\n",
+            0);
+        cpu.load_program(code, 0);
+        cpu.reset();
+
+        cpu.step();
+        cpu.step();
+        assert(write_hit);
+        cpu.step();
+        assert(read_hit);
+        cpu.step();
+
+        const auto &stats = cpu.get_executor().get_stats();
+        assert(stats.instructions == 4);
+        assert(stats.micro_ops == 6);
+        assert(stats.memory_reads == 1);
+        assert(stats.memory_writes == 1);
+        assert(stats.instruction_counts.at("PUSH") == 1);
+        assert(stats.instruction_counts.at("POP") == 1);
+        assert(!cpu.get_executor().get_trace().empty());
+
+        const std::string export_path = "/tmp/cpu-simulator-trace-test.json";
+        cpu.get_executor().export_diagnostics(export_path);
+        std::ifstream exported(export_path);
+        assert(exported.good());
+        std::string export_text((std::istreambuf_iterator<char>(exported)),
+                                std::istreambuf_iterator<char>());
+        assert(export_text.find("\"stats\"") != std::string::npos);
+        assert(export_text.find("\"trace\"") != std::string::npos);
+
+        std::cout << "Debug feature tests passed.\n";
+        return 0;
+    } catch (const std::exception &e) {
+        std::cerr << "Debug feature test failed: " << e.what() << '\n';
+        return 1;
+    }
+}
