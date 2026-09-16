@@ -110,7 +110,15 @@ struct GUIState {
 
     std::deque<CPUSnapshot> history;
     std::unordered_set<word_t, WordHash> breakpoints;
+    std::unordered_set<word_t, WordHash> read_watchpoints;
+    std::unordered_set<word_t, WordHash> write_watchpoints;
     word_t last_breakpoint_hit = ~static_cast<word_t>(0);
+    word_t last_watchpoint_hit = ~static_cast<word_t>(0);
+    bool last_watchpoint_write = false;
+    char watchpoint_address[64] = "";
+    bool watchpoint_on_read = true;
+    bool watchpoint_on_write = true;
+    std::string watchpoint_status;
 
     char asm_source[8 * 1000] = "HLT";
     std::string asm_status = "";

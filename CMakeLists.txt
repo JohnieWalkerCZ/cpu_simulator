@@ -127,3 +127,11 @@ add_executable(test_cpu_integration
 target_link_libraries(test_cpu_integration PRIVATE cpu_core)
 add_test(NAME test_cpu_integration COMMAND test_cpu_integration)
 set_tests_properties(test_cpu_integration PROPERTIES WORKING_DIRECTORY "${TEST_WORKING_DIR}")
+
+# 8. Debug Features Test
+add_executable(test_debug_features
+    tests/test_debug_features.cpp
+)
+target_link_libraries(test_debug_features PRIVATE cpu_core)
+add_test(NAME test_debug_features COMMAND test_debug_features)
+set_tests_properties(test_debug_features PROPERTIES WORKING_DIRECTORY "${TEST_WORKING_DIR}")

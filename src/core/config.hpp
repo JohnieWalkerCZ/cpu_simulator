@@ -98,6 +98,49 @@ struct MemorySegmentDef {
     bool r, w, x;
 };
 
+struct PageMappingDef {
+    word_t virtual_start;
+    word_t physical_start;
+    bool r = true;
+    bool w = true;
+    bool x = true;
+};
+
+struct CacheConfig {
+    bool enabled = false;
+    int line_size = 16;
+    int line_count = 64;
+    int hit_latency = 1;
+    int miss_latency = 10;
+};
+
+struct InterruptVectorDef {
+    int id = 0;
+    word_t address = 0;
+    int priority = 0;
+    bool maskable = true;
+};
+
+struct PipelineConfig {
+    bool enabled = false;
+    bool forwarding = false;
+    bool branch_prediction = false;
+    std::string predictor = "not-taken";
+    int data_hazard_stall = 1;
+    int branch_flush_cycles = 2;
+};
+
+struct ExportConfig {
+    bool enabled = false;
+    std::string path = "execution-trace.json";
+    std::string format = "json";
+};
+
+struct PrivilegeConfig {
+    bool enabled = false;
+    std::string initial_mode = "privileged";
+};
+
 struct Config {
     std::string name;
     int data_width;
@@ -106,6 +149,22 @@ struct Config {
     word_t memory_size;
     std::string endianness = "little";
     std::string memory_architecture = "von_neumann";
+    bool enforce_alignment = false;
+    bool exceptions_enabled = true;
+    bool mmu_enabled = false;
+    bool tlb_enabled = true;
+    int page_bits = 12;
+    int tlb_entries = 16;
+    std::vector<PageMappingDef> page_mappings;
+    CacheConfig cache;
+    bool interrupts_enabled = true;
+    bool interrupts_masked = false;
+    std::vector<InterruptVectorDef> interrupt_vectors;
+    PipelineConfig pipeline;
+    bool atomics_enabled = false;
+    bool dma_enabled = false;
+    ExportConfig export_config;
+    PrivilegeConfig privilege;
 
     std::vector<RegisterDef> registers;
     std::vector<FlagDef> alu_flags;

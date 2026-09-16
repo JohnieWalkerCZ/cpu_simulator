@@ -5,11 +5,37 @@
 #include "../registers/register_file.hpp"
 #include "../wide_int.hpp"
 #include "decoder.hpp"
+#include <deque>
+#include <functional>
+#include <unordered_map>
+#include <vector>
 
 enum class ExecutionState { FETCH, DECODE, EXECUTE_UOPS, DONE };
 
+struct ExecutionTraceEntry {
+    int cycle;
+    word_t pc;
+    ExecutionState state;
+    size_t uop_index;
+    std::string instruction;
+};
+
+struct ExecutionStats {
+    uint64_t instructions = 0;
+    uint64_t micro_ops = 0;
+    uint64_t memory_reads = 0;
+    uint64_t memory_writes = 0;
+    std::unordered_map<std::string, uint64_t> instruction_counts;
+    uint64_t pipeline_stalls = 0;
+    uint64_t pipeline_flushes = 0;
+    uint64_t branch_predictions = 0;
+    uint64_t branch_prediction_hits = 0;
+};
+
 class Executor {
   public:
+    using WatchpointCallback = std::function<void(word_t, bool)>;
+
     Executor(Config &config, RegisterFile &regs, Memory &mem, ALU &alu);
 
     void step_uop();
@@ -22,14 +48,19 @@ class Executor {
     int get_total_cycles() const { return cycles_; }
     int get_current_uop_cycles() const { return current_uop_cycles_; }
     int get_current_uop_latency() const;
-    void trigger_interrupt(int interrupt_id) {
-        interrupt_pending_ = true;
-        pending_interrupt_id_ = interrupt_id;
-    }
+    void trigger_interrupt(int interrupt_id);
     int get_current_execution_cycles() const {
         return current_execution_cycles_;
     }
     int get_units_fetched() const { return units_fetched_; }
+    const ExecutionStats &get_stats() const { return stats_; }
+    const std::deque<ExecutionTraceEntry> &get_trace() const { return trace_; }
+    void clear_trace() { trace_.clear(); }
+    void export_diagnostics(const std::string &path,
+                            const std::string &format = "json") const;
+    void set_watchpoint_callback(WatchpointCallback callback) {
+        watchpoint_callback_ = std::move(callback);
+    }
 
     struct ExecutorSnapshot {
         ExecutionState state;
@@ -46,12 +77,18 @@ class Executor {
         bool interrupt_pending;
         int pending_interrupt_id;
         bool pc_modified;
+        int stall_cycles;
+        bool current_is_branch;
+        bool current_branch_taken;
+        std::vector<int> previous_dest_registers;
+        bool privileged_mode;
         int current_execution_cycles;
         word_t last_data_val;
         word_t last_addr_val;
         word_t last_alu_a;
         word_t last_alu_b;
         word_t last_alu_out;
+        ExecutionStats stats;
     };
 
     ExecutorSnapshot take_snapshot() const {
@@ -69,12 +106,18 @@ class Executor {
                 interrupt_pending_,
                 pending_interrupt_id_,
                 pc_modified_,
+                stall_cycles_,
+                current_is_branch_,
+                current_branch_taken_,
+                previous_dest_registers_,
+                privileged_mode_,
                 current_execution_cycles_,
                 last_data_val_,
                 last_addr_val_,
                 last_alu_a_,
                 last_alu_b_,
-                last_alu_out_};
+                last_alu_out_,
+                stats_};
     }
 
     void restore_snapshot(const ExecutorSnapshot &snap) {
@@ -92,12 +135,18 @@ class Executor {
         interrupt_pending_ = snap.interrupt_pending;
         pending_interrupt_id_ = snap.pending_interrupt_id;
         pc_modified_ = snap.pc_modified;
+        stall_cycles_ = snap.stall_cycles;
+        current_is_branch_ = snap.current_is_branch;
+        current_branch_taken_ = snap.current_branch_taken;
+        previous_dest_registers_ = snap.previous_dest_registers;
+        privileged_mode_ = snap.privileged_mode;
         current_execution_cycles_ = snap.current_execution_cycles;
         last_data_val_ = snap.last_data_val;
         last_addr_val_ = snap.last_addr_val;
         last_alu_a_ = snap.last_alu_a;
         last_alu_b_ = snap.last_alu_b;
         last_alu_out_ = snap.last_alu_out;
+        stats_ = snap.stats;
     }
 
     word_t get_last_data_val() const { return last_data_val_; }
@@ -130,6 +179,11 @@ class Executor {
     bool interrupt_pending_ = false;
     int pending_interrupt_id_ = -1;
     bool pc_modified_ = false;
+    int stall_cycles_ = 0;
+    bool current_is_branch_ = false;
+    bool current_branch_taken_ = false;
+    std::vector<int> previous_dest_registers_;
+    bool privileged_mode_ = true;
     int current_execution_cycles_ = 0;
 
     // Captured diagnostics registers
@@ -139,6 +193,10 @@ class Executor {
     word_t last_alu_b_ = 0;
     word_t last_alu_out_ = 0;
 
+    ExecutionStats stats_;
+    std::deque<ExecutionTraceEntry> trace_;
+    WatchpointCallback watchpoint_callback_;
+
     std::unordered_map<uint16_t, std::vector<MicroOp>> microcode_map_;
 
     void perform_uop(const MicroOp &uop);
@@ -146,4 +204,11 @@ class Executor {
     word_t resolve_operand(const std::string &arg);
     void write_operand(const std::string &arg, word_t value);
     int get_operand_width(const std::string &arg);
+
+    void notify_watchpoint(word_t address, bool is_write) {
+        if (watchpoint_callback_)
+            watchpoint_callback_(address, is_write);
+    }
+    int interrupt_priority(int interrupt_id) const;
+    word_t interrupt_target(int interrupt_id) const;
 };

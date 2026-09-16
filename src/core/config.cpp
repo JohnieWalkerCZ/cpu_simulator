@@ -163,6 +163,78 @@ Config Config::from_json(const nlohmann::json &j) {
     cfg.memory_size = json_to_word(j["memory"].at("size"));
     cfg.endianness = j["memory"].value("endianness", "little");
     cfg.memory_architecture = j["memory"].value("architecture", "von_neumann");
+    cfg.enforce_alignment = j.value("features", nlohmann::json::object())
+                                .value("alignment_check", false);
+    const auto features = j.value("features", nlohmann::json::object());
+    cfg.exceptions_enabled = features.value("exceptions", true);
+    cfg.mmu_enabled = features.value("mmu", false);
+    cfg.tlb_enabled = features.value("tlb", true);
+    cfg.page_bits = features.value("page_bits", 12);
+    cfg.tlb_entries = features.value("tlb_entries", 16);
+    cfg.interrupts_enabled = features.value("interrupts", true);
+    cfg.interrupts_masked = features.value("interrupts_masked", false);
+    cfg.atomics_enabled = features.value("atomics", false);
+    cfg.dma_enabled = features.value("dma", false);
+
+    if (features.contains("privilege")) {
+        const auto privilege = features["privilege"];
+        cfg.privilege.enabled = privilege.value("enabled", false);
+        cfg.privilege.initial_mode =
+            privilege.value("initial_mode", "privileged");
+    }
+
+    if (features.contains("export")) {
+        const auto export_config = features["export"];
+        cfg.export_config.enabled = export_config.value("enabled", false);
+        cfg.export_config.path = export_config.value("path", "execution-trace.json");
+        cfg.export_config.format = export_config.value("format", "json");
+    }
+
+    if (features.contains("pipeline")) {
+        const auto pipeline = features["pipeline"];
+        cfg.pipeline.enabled = pipeline.value("enabled", false);
+        cfg.pipeline.forwarding = pipeline.value("forwarding", false);
+        cfg.pipeline.branch_prediction =
+            pipeline.value("branch_prediction", false);
+        cfg.pipeline.predictor = pipeline.value("predictor", "not-taken");
+        cfg.pipeline.data_hazard_stall =
+            pipeline.value("data_hazard_stall", 1);
+        cfg.pipeline.branch_flush_cycles =
+            pipeline.value("branch_flush_cycles", 2);
+    }
+
+    if (features.contains("interrupt_vectors")) {
+        for (const auto &vector : features["interrupt_vectors"]) {
+            InterruptVectorDef def;
+            def.id = vector.at("id").get<int>();
+            def.address = json_to_word(vector.at("address"));
+            def.priority = vector.value("priority", def.id);
+            def.maskable = vector.value("maskable", true);
+            cfg.interrupt_vectors.push_back(def);
+        }
+    }
+
+    if (features.contains("page_table")) {
+        for (const auto &mapping : features["page_table"]) {
+            PageMappingDef page;
+            page.virtual_start = json_to_word(mapping.at("virtual"));
+            page.physical_start = json_to_word(mapping.at("physical"));
+            std::string permissions = mapping.value("permissions", "RWX");
+            page.r = permissions.find('R') != std::string::npos;
+            page.w = permissions.find('W') != std::string::npos;
+            page.x = permissions.find('X') != std::string::npos;
+            cfg.page_mappings.push_back(page);
+        }
+    }
+
+    if (features.contains("cache")) {
+        const auto cache = features["cache"];
+        cfg.cache.enabled = cache.value("enabled", false);
+        cfg.cache.line_size = cache.value("line_size", 16);
+        cfg.cache.line_count = cache.value("line_count", 64);
+        cfg.cache.hit_latency = cache.value("hit_latency", 1);
+        cfg.cache.miss_latency = cache.value("miss_latency", 10);
+    }
 
     if (j["memory"].contains("segments")) {
         for (const auto &seg : j["memory"]["segments"]) {
@@ -408,6 +480,41 @@ bool Config::validate() const {
     if (addr_width < 4 || addr_width > 128 || (addr_width % 4) != 0) {
         return false;
     }
+
+    if (page_bits < 1 || page_bits >= 128 || tlb_entries < 0)
+        return false;
+    if (mmu_enabled && page_bits > addr_width)
+        return false;
+    if (mmu_enabled && page_mappings.empty())
+        return false;
+    for (const auto &mapping : page_mappings) {
+        word_t page_mask = mask_for_width(page_bits);
+        if ((mapping.virtual_start & page_mask) != 0 ||
+            (mapping.physical_start & page_mask) != 0 ||
+            mapping.physical_start >= memory_size)
+            return false;
+    }
+    if (cache.enabled && (cache.line_size < 1 || cache.line_count < 1 ||
+                          cache.hit_latency < 1 || cache.miss_latency < 1))
+        return false;
+    std::unordered_set<int> interrupt_ids;
+    for (const auto &vector : interrupt_vectors) {
+        if (vector.id < 0 || vector.priority < 0 ||
+            !interrupt_ids.insert(vector.id).second ||
+            vector.address >= memory_size)
+            return false;
+    }
+    if (pipeline.predictor != "taken" && pipeline.predictor != "not-taken")
+        return false;
+    if (pipeline.data_hazard_stall < 0 || pipeline.branch_flush_cycles < 0)
+        return false;
+    if (export_config.format != "json" && export_config.format != "csv")
+        return false;
+    if (export_config.enabled && export_config.path.empty())
+        return false;
+    if (privilege.initial_mode != "user" &&
+        privilege.initial_mode != "privileged")
+        return false;
     if (opcode_width < 1 || opcode_width > 16 || opcode_width > data_width)
         return false;
 
@@ -553,6 +660,13 @@ bool Config::validate() const {
                 if (!has_arg(uop, "addr") || !has_arg(uop, "out")) return false;
             } else if (uop.action == "mem_write") {
                 if (!has_arg(uop, "addr") || !has_arg(uop, "data")) return false;
+            } else if (uop.action == "atomic_cas") {
+                if (!has_arg(uop, "addr") || !has_arg(uop, "expected") ||
+                    !has_arg(uop, "desired") || !has_arg(uop, "out")) return false;
+            } else if (uop.action == "set_mode") {
+                if (!has_arg(uop, "mode") ||
+                    (uop.args.at("mode") != "user" &&
+                     uop.args.at("mode") != "privileged")) return false;
             } else if (uop.action == "port_read") {
                 if (!has_arg(uop, "port") || !has_arg(uop, "out")) return false;
             } else if (uop.action == "port_write") {
@@ -570,6 +684,7 @@ bool Config::validate() const {
                 const bool writable = key == "dest" || key == "out";
                 if ((key == "source" || key == "dest" || key == "out" || key == "a" ||
                      key == "b" || key == "c" || key == "addr" || key == "data" ||
+                     key == "expected" || key == "desired" ||
                      key == "port" || key == "cp" || key == "reg" || key == "target") &&
                     !valid_operand(value, writable)) return false;
             }

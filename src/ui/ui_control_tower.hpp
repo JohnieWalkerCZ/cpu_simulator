@@ -71,6 +71,8 @@ inline void UI_ControlTower(CPU &cpu, GUIState &state,
         state.cpu_error_message = "";
         state.history.clear();
         state.last_breakpoint_hit = ~static_cast<word_t>(0);
+        state.last_watchpoint_hit = ~static_cast<word_t>(0);
+        cpu.get_executor().clear_trace();
     }
 
     if (!state.cpu_error_message.empty()) {
@@ -116,6 +118,36 @@ inline void UI_ControlTower(CPU &cpu, GUIState &state,
 
     if (cpu.is_halted()) {
         ImGui::TextColored(ImVec4(1, 0, 0, 1), "CPU STATUS: HALTED");
+    }
+    if (state.last_watchpoint_hit != ~static_cast<word_t>(0)) {
+        ImGui::TextColored(
+            ImVec4(1, 0.7f, 0.2f, 1), "WATCHPOINT: %s at %s",
+            state.last_watchpoint_write ? "WRITE" : "READ",
+            FormatHexValue(state.last_watchpoint_hit,
+                           cpu.get_config().addr_width)
+                .c_str());
+    }
+
+    const auto &stats = cpu.get_executor().get_stats();
+    ImGui::Text("Instructions: %llu | Micro-ops: %llu",
+                static_cast<unsigned long long>(stats.instructions),
+                static_cast<unsigned long long>(stats.micro_ops));
+    ImGui::Text("Memory reads: %llu | writes: %llu",
+                static_cast<unsigned long long>(stats.memory_reads),
+                static_cast<unsigned long long>(stats.memory_writes));
+
+    if (ImGui::TreeNode("Recent execution trace")) {
+        const auto &trace = cpu.get_executor().get_trace();
+        size_t shown = 0;
+        for (auto it = trace.rbegin(); it != trace.rend() && shown < 12;
+             ++it, ++shown) {
+            ImGui::Text(
+                "C%-5d %s PC=%s UOP=%zu", it->cycle,
+                it->instruction.empty() ? "FETCH" : it->instruction.c_str(),
+                FormatHexValue(it->pc, cpu.get_config().addr_width).c_str(),
+                it->uop_index);
+        }
+        ImGui::TreePop();
     }
 
     ImGui::Separator();
