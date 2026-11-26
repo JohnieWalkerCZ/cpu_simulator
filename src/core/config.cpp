@@ -175,7 +175,11 @@ Config Config::from_json(const nlohmann::json &j) {
             def.x = seg.value("X", true);
             cfg.memory_segments.push_back(def);
         }
-    } else {
+    }
+    // No segments (key absent or empty array): one flat RWX segment, as
+    // documented in CONFIGURATION.md. Previously only a missing key got it,
+    // so "segments": [] (e.g. configs/tiny4.json) left all memory unmapped.
+    if (cfg.memory_segments.empty()) {
         cfg.memory_segments.push_back(
             {"FLAT_RAM", 0, cfg.memory_size - 1, true, true, true});
     }
