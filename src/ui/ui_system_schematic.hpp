@@ -134,7 +134,7 @@ inline void DrawALUBlock(ImDrawList *draw_list, float alu_cx, float alu_top_y,
     alu_lbl_pos.y *= zoom;
     draw_list->AddText(
         ImGui::GetFont(), ImGui::GetFontSize() * zoom,
-        ImVec2(alu_cx - alu_lbl_pos.x / 2.0f, alu_top_y + 20.0f * zoom),
+        ImVec2(alu_cx - alu_lbl_pos.x / 2.0f, alu_top_y + 28.0f * zoom),
         col_text, active_op.c_str());
 }
 
@@ -309,8 +309,9 @@ inline void DrawPeripheralsBlock(ImDrawList *draw_list, ImVec2 pos,
                                  ImU32 col_text, ImU32 col_inactive,
                                  ImU32 col_active, float zoom) {
     if (peripherals.empty()) {
-        DrawBlock(draw_list, pos, size, "Peripherals", col_inactive,
-                 col_active, bus_intensity, col_text, col_box, zoom);
+        DrawBlock(draw_list, pos, size, "No peripherals", col_inactive,
+                  col_active, 0.0f, MixGlowColor(col_text, col_inactive, 0.6f),
+                  col_box, zoom);
         return;
     }
 
@@ -526,11 +527,12 @@ inline void DrawAddressBus(ImDrawList *draw_list, BusHighlighter &h,
                            ImVec2 reg_pos, float reg_file_w, float pc_y,
                            ImVec2 mem_pos, ImU32 col_inactive, ImU32 col_abus,
                            float zoom) {
-    if (h.address_bus <= 0.01f)
-        return;
     PointList ab_path;
     ab_path.add(ImVec2(reg_pos.x + reg_file_w, pc_y));
     ab_path.add(ImVec2(mem_pos.x, pc_y));
+    ab_path.draw_idle(draw_list, col_inactive, 1.5f * zoom);
+    if (h.address_bus <= 0.01f)
+        return;
 
     ab_path.draw(draw_list, MixGlowColor(col_inactive, col_abus, h.address_bus),
                  h.address_bus);
@@ -546,7 +548,8 @@ inline void DrawAddressBus(ImDrawList *draw_list, BusHighlighter &h,
 inline void DrawDataBus(ImDrawList *draw_list, BusHighlighter &h,
                         ImVec2 reg_pos, float reg_file_w, float reg_file_h,
                         ImVec2 ctrl_pos, ImVec2 mem_pos, float db_reg_y,
-                        ImU32 col_inactive, ImU32 col_dbus, float zoom) {
+                        float mem_lane_y, ImU32 col_inactive, ImU32 col_dbus,
+                        float zoom) {
     if (h.data_bus <= 0.01f)
         return;
     PointList db_path;
@@ -576,10 +579,8 @@ inline void DrawDataBus(ImDrawList *draw_list, BusHighlighter &h,
     case DataBusRoute::REG_TO_MEM:
         db_path.add(ImVec2(reg_pos.x + reg_file_w, db_reg_y));
         db_path.add(ImVec2(reg_pos.x + reg_file_w + 45.0f * zoom, db_reg_y));
-        db_path.add(ImVec2(reg_pos.x + reg_file_w + 45.0f * zoom,
-                           reg_pos.y + reg_file_h + 60.0f * zoom));
-        db_path.add(ImVec2(mem_pos.x - 45.0f * zoom,
-                           reg_pos.y + reg_file_h + 60.0f * zoom));
+        db_path.add(ImVec2(reg_pos.x + reg_file_w + 45.0f * zoom, mem_lane_y));
+        db_path.add(ImVec2(mem_pos.x - 45.0f * zoom, mem_lane_y));
         db_path.add(ImVec2(mem_pos.x - 45.0f * zoom, db_reg_y));
         db_path.add(ImVec2(mem_pos.x, db_reg_y));
         break;
@@ -587,10 +588,8 @@ inline void DrawDataBus(ImDrawList *draw_list, BusHighlighter &h,
     default: // MEM_TO_REG
         db_path.add(ImVec2(mem_pos.x, db_reg_y));
         db_path.add(ImVec2(ctrl_pos.x + 185.0f * zoom, db_reg_y));
-        db_path.add(ImVec2(ctrl_pos.x + 185.0f * zoom,
-                           reg_pos.y + reg_file_h + 60.0f * zoom));
-        db_path.add(ImVec2(reg_pos.x - 45.0f * zoom,
-                           reg_pos.y + reg_file_h + 60.0f * zoom));
+        db_path.add(ImVec2(ctrl_pos.x + 185.0f * zoom, mem_lane_y));
+        db_path.add(ImVec2(reg_pos.x - 45.0f * zoom, mem_lane_y));
         db_path.add(ImVec2(reg_pos.x - 45.0f * zoom, db_reg_y));
         db_path.add(ImVec2(reg_pos.x, db_reg_y));
         break;
@@ -600,7 +599,7 @@ inline void DrawDataBus(ImDrawList *draw_list, BusHighlighter &h,
                  h.data_bus);
     db_path.draw_flow(draw_list, h.data_bus, col_dbus);
     DrawDataCapsule(draw_list, db_path.get_midpoint(), db_path.get_midpoint(),
-                    h.data_val, col_dbus, h.data_bus);
+                    h.data_val, col_dbus, h.data_bus, zoom);
 }
 
 /**
@@ -610,19 +609,20 @@ inline void DrawInstructionBus(ImDrawList *draw_list, BusHighlighter &h,
                                ImVec2 mem_pos, ImVec2 ctrl_pos,
                                ImU32 col_inactive, ImU32 col_irbus,
                                float zoom) {
-    if (h.ir_bus <= 0.01f)
-        return;
     PointList ir_path;
     ir_path.add(ImVec2(mem_pos.x, mem_pos.y + 40.0f * zoom));
     ir_path.add(ImVec2(ctrl_pos.x + 160.0f * zoom, mem_pos.y + 40.0f * zoom));
     ir_path.add(ImVec2(ctrl_pos.x + 160.0f * zoom, ctrl_pos.y + 25.0f * zoom));
     ir_path.add(ImVec2(ctrl_pos.x + 140.0f * zoom, ctrl_pos.y + 25.0f * zoom));
+    ir_path.draw_idle(draw_list, col_inactive, 1.5f * zoom);
+    if (h.ir_bus <= 0.01f)
+        return;
 
     ir_path.draw(draw_list, MixGlowColor(col_inactive, col_irbus, h.ir_bus),
                  h.ir_bus);
     ir_path.draw_flow(draw_list, h.ir_bus, col_irbus);
     DrawDataCapsule(draw_list, ir_path.points[1], ir_path.points[2], h.data_val,
-                    col_irbus, h.ir_bus);
+                    col_irbus, h.ir_bus, zoom);
 }
 
 /**
@@ -657,7 +657,7 @@ inline void DrawALUInputWires(ImDrawList *draw_list, BusHighlighter &h,
                     h.alu_path);
     alu_a_path.draw_flow(draw_list, h.alu_path, col_alubus);
     DrawDataCapsule(draw_list, alu_a_path.points[0], alu_a_path.points[1],
-                    h.alu_a_val, col_alubus, h.alu_path);
+                    h.alu_a_val, col_alubus, h.alu_path, zoom);
 
     PointList alu_b_path;
     if (h.alu_b_is_reg) {
@@ -678,7 +678,7 @@ inline void DrawALUInputWires(ImDrawList *draw_list, BusHighlighter &h,
                     h.alu_path);
     alu_b_path.draw_flow(draw_list, h.alu_path, col_alubus);
     DrawDataCapsule(draw_list, alu_b_path.points[0], alu_b_path.points[1],
-                    h.alu_b_val, col_alubus, h.alu_path);
+                    h.alu_b_val, col_alubus, h.alu_path, zoom);
 }
 
 /**
@@ -686,16 +686,23 @@ inline void DrawALUInputWires(ImDrawList *draw_list, BusHighlighter &h,
  */
 inline void DrawALUOutputWire(ImDrawList *draw_list, BusHighlighter &h,
                               float alu_cx, ImVec2 alu_poly_out, ImVec2 reg_pos,
-                              float reg_file_h, float db_reg_y,
+                              float out_lane_y, float db_reg_y,
                               ImU32 col_inactive, ImU32 col_alubus,
                               float zoom) {
+    // Idle: the write-back path into the register file's left edge.
+    PointList idle_path;
+    idle_path.add(alu_poly_out);
+    idle_path.add(ImVec2(alu_cx, out_lane_y));
+    idle_path.add(ImVec2(reg_pos.x - 30.0f * zoom, out_lane_y));
+    idle_path.add(ImVec2(reg_pos.x - 30.0f * zoom, db_reg_y));
+    idle_path.add(ImVec2(reg_pos.x, db_reg_y));
+    idle_path.draw_idle(draw_list, col_inactive, 1.5f * zoom);
     if (h.alu_path <= 0.01f)
         return;
     PointList alu_out_path;
     alu_out_path.add(alu_poly_out);
-    alu_out_path.add(ImVec2(alu_cx, reg_pos.y + reg_file_h + 20.0f * zoom));
-    alu_out_path.add(ImVec2(reg_pos.x - 30.0f * zoom,
-                            reg_pos.y + reg_file_h + 20.0f * zoom));
+    alu_out_path.add(ImVec2(alu_cx, out_lane_y));
+    alu_out_path.add(ImVec2(reg_pos.x - 30.0f * zoom, out_lane_y));
     alu_out_path.add(ImVec2(reg_pos.x - 30.0f * zoom, db_reg_y));
     alu_out_path.add(ImVec2(reg_pos.x, db_reg_y));
 
@@ -704,7 +711,7 @@ inline void DrawALUOutputWire(ImDrawList *draw_list, BusHighlighter &h,
                       h.alu_path);
     alu_out_path.draw_flow(draw_list, h.alu_path, col_alubus);
     DrawDataCapsule(draw_list, alu_out_path.points[1], alu_out_path.points[2],
-                    h.alu_out_val, col_alubus, h.alu_path);
+                    h.alu_out_val, col_alubus, h.alu_path, zoom);
 }
 
 /**
@@ -715,6 +722,8 @@ inline void DrawMMIOConnection(ImDrawList *draw_list, BusHighlighter &h,
                                float mmio_h,
                                ImU32 col_inactive, ImU32 col_active,
                                float zoom) {
+    if (mmio_h <= 0.0f)
+        return; // no peripherals configured: nothing is memory-mapped
     PointList mmio_path;
     ImVec2 start(mem_pos.x + mem_w, mem_pos.y + 20.0f * zoom);
     ImVec2 end(mmio_pos.x, mmio_pos.y + mmio_h / 2.0f);
@@ -734,7 +743,8 @@ inline void DrawMMIOConnection(ImDrawList *draw_list, BusHighlighter &h,
     draw_list->AddText(ImGui::GetFont(), ImGui::GetFontSize() * zoom * 0.75f,
                        ImVec2(bend_x + 4.0f * zoom,
                               (start.y + end.y) / 2.0f - 8.0f * zoom),
-                       col_inactive, "MMIO");
+                       MixGlowColor(col_inactive, IM_COL32(200, 200, 200, 255), 0.5f),
+                       "MMIO");
 }
 
 /**
@@ -747,6 +757,8 @@ inline void DrawSignalBuses(ImDrawList *draw_list, CPU &cpu, GUIState &gui,
                             ImVec2 mmio_pos,
                             float mmio_h, float alu_cx, float alu_top_y,
                             ImVec2 alu_poly_out, float pc_y, float db_reg_y,
+                            float alu_out_lane_y, float mem_lane_y,
+                            bool has_peripherals,
                             const std::vector<float> &reg_drawn_y,
                             ImU32 col_inactive, ImU32 col_abus, ImU32 col_dbus,
                             ImU32 col_irbus, ImU32 col_alubus,
@@ -761,7 +773,8 @@ inline void DrawSignalBuses(ImDrawList *draw_list, CPU &cpu, GUIState &gui,
 
     // 2. Data Bus (Cyan)
     DrawDataBus(draw_list, gui.highlighter, reg_pos, reg_file_w, reg_file_h,
-                ctrl_pos, mem_pos, db_reg_y, col_inactive, col_dbus, zoom);
+                ctrl_pos, mem_pos, db_reg_y, mem_lane_y, col_inactive, col_dbus,
+                zoom);
 
     // 3. Instruction Bus (Magenta)
     DrawInstructionBus(draw_list, gui.highlighter, mem_pos, ctrl_pos,
@@ -773,12 +786,13 @@ inline void DrawSignalBuses(ImDrawList *draw_list, CPU &cpu, GUIState &gui,
                       zoom);
 
     // 6. ALU Output Wire
-    DrawALUOutputWire(draw_list, h, alu_cx, alu_poly_out, reg_pos, reg_file_h,
-                      db_reg_y, col_inactive, col_alubus, zoom);
+    DrawALUOutputWire(draw_list, h, alu_cx, alu_poly_out, reg_pos,
+                      alu_out_lane_y, db_reg_y, col_inactive, col_alubus, zoom);
 
     // 7. MMIO Connection
-    DrawMMIOConnection(draw_list, h, mem_pos, mem_w, mmio_pos, mmio_h,
-                       col_inactive, col_active, zoom);
+    DrawMMIOConnection(draw_list, h, mem_pos, mem_w, mmio_pos,
+                       has_peripherals ? mmio_h : 0.0f, col_inactive, col_active,
+                       zoom);
 }
 
 // ============================================================================
@@ -961,14 +975,36 @@ inline void UI_SystemSchematic(CPU &cpu, GUIState &gui) {
         }
         float wheel = ImGui::GetIO().MouseWheel;
         if (wheel != 0.0f) {
-            float old_zoom = gui.zoom;
-            gui.zoom += wheel * 0.05f;
-            if (gui.zoom < 0.3f)
-                gui.zoom = 0.3f;
-            if (gui.zoom > 3.0f)
-                gui.zoom = 3.0f;
+            // Keep the diagram point under the cursor in place while zooming.
+            const float old_zoom = gui.zoom;
+            const float new_zoom = std::clamp(old_zoom + wheel * 0.05f, 0.3f, 3.0f);
+            const ImVec2 m = ImGui::GetIO().MousePos;
+            const float wx = (m.x - origin.x - gui.pan.x) / old_zoom;
+            const float wy = (m.y - origin.y - gui.pan.y) / old_zoom;
+            gui.pan = ImVec2(m.x - origin.x - wx * new_zoom,
+                             m.y - origin.y - wy * new_zoom);
+            gui.zoom = new_zoom;
         }
     }
+
+    // Fit the whole diagram into the window: on the first frames the diagram
+    // is shown and whenever the user presses "Fit". Needs the natural
+    // (zoom 1) size measured at the end of the previous frame.
+    static ImVec2 natural_size(0.0f, 0.0f);
+    static int autofit_frames = 2;
+    const ImVec2 view = ImGui::GetContentRegionAvail();
+    auto fit_to_view = [&](float max_zoom, float min_zoom) {
+        if (natural_size.x <= 0.0f || natural_size.y <= 0.0f)
+            return;
+        const float z = std::min((view.x - 10.0f) / natural_size.x,
+                                 (view.y - 40.0f) / natural_size.y);
+        gui.zoom = std::clamp(z, min_zoom, max_zoom);
+        gui.pan = ImVec2(0.0f, 0.0f);
+        ImGui::SetScrollX(0.0f);
+        ImGui::SetScrollY(0.0f);
+    };
+    if (autofit_frames > 0 && --autofit_frames == 0)
+        fit_to_view(1.6f, 0.75f);
 
     auto &exec = cpu.get_executor();
     auto &regs = cpu.get_registers();
@@ -1037,11 +1073,14 @@ inline void UI_SystemSchematic(CPU &cpu, GUIState &gui) {
     ImVec2 mmio_pos = Trans(ImVec2(col4_x, origin.y + 20.0f));
 
     // Calculate scaled ALU geometry
+    // The ALU sits below the register file: every bus that leaves a
+    // register row runs horizontally through column 2, so an ALU placed at
+    // register height would always be crossed (e.g. by the PC address bus).
     float alu_cx = ctrl_pos.x + 70.0f * zoom;
-    float alu_top_y = reg_pos.y + reg_file_h / 2.0f - 30.0f * zoom;
-    if (alu_top_y < ctrl_pos.y + box_size.y + 40.0f * zoom) {
-        alu_top_y = ctrl_pos.y + box_size.y + 40.0f * zoom;
-    }
+    float alu_top_y = reg_pos.y + reg_file_h + 45.0f * zoom;
+    // Lanes below the ALU: its write-back, then register<->memory data.
+    const float alu_out_lane_y = alu_top_y + 80.0f * zoom;
+    const float mem_lane_y = alu_top_y + 100.0f * zoom;
 
     ImVec2 alu_poly[7] = {
         ImVec2(alu_cx - 50.0f * zoom, alu_top_y),
@@ -1131,6 +1170,14 @@ inline void UI_SystemSchematic(CPU &cpu, GUIState &gui) {
                           col_inactive, col_active, col_read_glow,
                           col_write_glow, col_addr_glow, col_pc_glow);
 
+    {
+        const char *caption = "Registers";
+        draw_list->AddText(ImGui::GetFont(), ImGui::GetFontSize() * zoom * 0.8f,
+                           ImVec2(reg_pos.x + 4.0f * zoom,
+                                  reg_pos.y + reg_file_h + 4.0f * zoom),
+                           MixGlowColor(col_text, col_inactive, 0.4f), caption);
+    }
+
     DrawDecoderBlock(draw_list, ctrl_pos, box_size, cur_inst, exec.get_state(),
                      h.ir_bus, !h.branch_taken, col_box, col_text,
                      col_inactive, col_active, zoom);
@@ -1159,7 +1206,7 @@ inline void UI_SystemSchematic(CPU &cpu, GUIState &gui) {
                      ? reg_drawn_y[pc_reg_idx]
                      : reg_pos.y + 20.0f;
 
-    float db_reg_y = reg_pos.y + 140.0f;
+    float db_reg_y = reg_pos.y + reg_file_h / 2.0f; // no register involved
     int active_reg_idx = -1;
     if (dest_idx != -1)
         active_reg_idx = dest_idx;
@@ -1174,7 +1221,8 @@ inline void UI_SystemSchematic(CPU &cpu, GUIState &gui) {
 
     DrawSignalBuses(draw_list, cpu, gui, reg_pos, reg_file_w, reg_file_h,
                     ctrl_pos, mem_pos, mem_w, mmio_pos, mmio_h, alu_cx, alu_top_y,
-                    alu_poly_out, pc_y, db_reg_y, reg_drawn_y, col_inactive,
+                    alu_poly_out, pc_y, db_reg_y, alu_out_lane_y, mem_lane_y,
+                    !config.peripherals.empty(), reg_drawn_y, col_inactive,
                     col_abus, col_dbus, col_irbus, col_alubus, col_active);
 
     DrawControlBuses(draw_list, reg_pos, reg_file_h, ctrl_pos, box_size, alu_cx,
@@ -1251,13 +1299,78 @@ inline void UI_SystemSchematic(CPU &cpu, GUIState &gui) {
                                     mmio_pos.x + box_size.x}) -
                           gui.pan.x;
     float content_bottom = std::max({reg_pos.y + reg_file_h, mem_pos.y + mem_h,
-                                     mmio_pos.y + mmio_h}) -
+                                     mmio_pos.y + mmio_h,
+                                     mem_lane_y + 10.0f * zoom}) -
                            gui.pan.y;
     float content_w = content_right - origin.x + 60.0f * zoom;
     float content_h = content_bottom - origin.y + 60.0f * zoom;
 
     ImGui::SetCursorScreenPos(origin);
     ImGui::Dummy(ImVec2(std::max(content_w, 0.0f), std::max(content_h, 0.0f)));
+    natural_size = ImVec2(content_w / zoom, content_h / zoom);
+
+    // Legend and view controls, fixed to the top of the window (not panned
+    // or zoomed), drawn last so the diagram never covers them.
+    {
+        const ImVec2 win = ImGui::GetWindowPos();
+        const float win_w = ImGui::GetWindowWidth();
+        const float bar_h = ImGui::GetFrameHeight() + 6.0f;
+        ImDrawList *overlay = ImGui::GetWindowDrawList();
+        overlay->AddRectFilled(win, ImVec2(win.x + win_w, win.y + bar_h),
+                               IM_COL32(20, 22, 28, 230));
+
+        struct LegendItem {
+            const char *name;
+            ImU32 color;
+            bool dashed;
+        };
+        const LegendItem items[] = {{"Address", col_abus, false},
+                                    {"Data", col_dbus, false},
+                                    {"Instruction", col_irbus, false},
+                                    {"ALU", col_alubus, false},
+                                    {"Control", IM_COL32(230, 230, 230, 200), true}};
+        // View controls first (always visible), legend in the space left.
+        char zoom_text[32];
+        snprintf(zoom_text, sizeof(zoom_text), "%d%%",
+                 static_cast<int>(gui.zoom * 100.0f + 0.5f));
+        const ImGuiStyle &style = ImGui::GetStyle();
+        const float fit_w = ImGui::CalcTextSize("Fit").x + style.FramePadding.x * 2;
+        const float one_w = ImGui::CalcTextSize("1:1").x + style.FramePadding.x * 2;
+        const float zoom_w = ImGui::CalcTextSize("000%").x;
+        const float controls_x = win.x + win_w - fit_w - one_w - zoom_w -
+                                 style.ItemSpacing.x - 30.0f;
+        const float y = win.y + bar_h / 2.0f;
+        overlay->AddText(ImVec2(controls_x, y - ImGui::GetFontSize() / 2.0f),
+                         IM_COL32(160, 160, 160, 255), zoom_text);
+        ImGui::SetCursorScreenPos(ImVec2(controls_x + zoom_w + 8.0f, win.y + 3.0f));
+        if (ImGui::SmallButton("Fit"))
+            fit_to_view(3.0f, 0.3f);
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("Fit the whole diagram into the window.\n"
+                              "Mouse wheel zooms, right-drag pans.");
+        ImGui::SameLine();
+        if (ImGui::SmallButton("1:1")) {
+            gui.zoom = 1.0f;
+            gui.pan = ImVec2(0.0f, 0.0f);
+        }
+
+        float x = win.x + 8.0f;
+        for (const auto &item : items) {
+            const float item_w = 23.0f + ImGui::CalcTextSize(item.name).x;
+            if (x + item_w > controls_x - 8.0f)
+                break; // narrow window: show the legend items that fit
+            if (item.dashed) {
+                for (int d = 0; d < 3; ++d)
+                    overlay->AddLine(ImVec2(x + d * 7.0f, y),
+                                     ImVec2(x + d * 7.0f + 4.0f, y), item.color, 2.0f);
+            } else {
+                overlay->AddLine(ImVec2(x, y), ImVec2(x + 18.0f, y), item.color, 3.0f);
+            }
+            overlay->AddText(ImVec2(x + 23.0f, y - ImGui::GetFontSize() / 2.0f),
+                             IM_COL32(200, 200, 200, 255), item.name);
+            x += item_w + 14.0f;
+        }
+    }
 
     ImGui::EndChild();
     ImGui::End();
