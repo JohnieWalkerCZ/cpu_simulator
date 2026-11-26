@@ -8,12 +8,14 @@
 
 Config create_mock_config(uint64_t memory_size, int data_width,
                           std::vector<MemorySegmentDef> segments = {},
-                          int addr_width = 16) {
+                          int addr_width = 16,
+                          bool enforce_alignment = false) {
     Config cfg;
     cfg.name = "TestConfig";
     cfg.memory_size = memory_size;
     cfg.data_width = data_width;
     cfg.addr_width = addr_width;
+    cfg.enforce_alignment = enforce_alignment;
     if (segments.empty()) {
         cfg.memory_segments.push_back(
             {"FLAT_RAM", 0, memory_size - 1, true, true, true});
@@ -188,7 +190,22 @@ int main() {
             assert(hmem.read(0x20, /*is_execute=*/true) == 0);
         }
 
-        // 9. Port I/O regions (port_read/port_write) are a separate address
+        // 9. Optional alignment checking rejects unaligned multi-byte access.
+        {
+            Config aligned_cfg = create_mock_config(256, 16, {}, 16, true);
+            Memory aligned_mem(aligned_cfg);
+            aligned_mem.write(2, 0x1234, 16);
+            assert(aligned_mem.read(2, false, 16) == 0x1234);
+            try {
+                aligned_mem.write(1, 0x1234, 16);
+                assert(false);
+            } catch (const std::runtime_error &e) {
+                assert(std::string(e.what()).find("Alignment Fault") !=
+                       std::string::npos);
+            }
+        }
+
+        // 10. Port I/O regions (port_read/port_write) are a separate address
         // space from memory-mapped I/O and bypass segment permission
         // checks entirely -- used by the "port_read"/"port_write" microcode
         // actions. No test previously exercised map_port_region at all.
@@ -230,6 +247,76 @@ int main() {
             big.write(0x20, 0x1234, 16);
             assert(big.read(0x20, false, 8) == 0x12);
             assert(big.read(0x21, false, 8) == 0x34);
+        }
+
+        // 11. Optional MMU translates virtual pages, caches translations in
+        // the TLB, and enforces page permissions before physical segments.
+        {
+            Config mmu_cfg = create_mock_config(512, 8, {}, 16);
+            mmu_cfg.mmu_enabled = true;
+            mmu_cfg.tlb_enabled = true;
+            mmu_cfg.page_bits = 8;
+            mmu_cfg.tlb_entries = 2;
+            mmu_cfg.page_mappings = {
+                {0x0100, 0x0000, true, true, false},
+                {0x0200, 0x0100, true, false, false},
+            };
+            Memory mmu(mmu_cfg);
+
+            mmu.write(0x0102, 0xA5);
+            assert(mmu.peek(0x0002) == 0xA5);
+            assert(mmu.read(0x0102) == 0xA5);
+            assert(mmu.get_statistics().tlb_misses == 1);
+            assert(mmu.get_statistics().tlb_hits == 1);
+
+            try {
+                mmu.write(0x0200, 0xFF);
+                assert(false);
+            } catch (const std::runtime_error &e) {
+                assert(std::string(e.what()).find("Page Protection Fault") !=
+                       std::string::npos);
+            }
+
+            Config no_tlb_cfg = mmu_cfg;
+            no_tlb_cfg.tlb_enabled = false;
+            Memory no_tlb(no_tlb_cfg);
+            no_tlb.write(0x0100, 0x11);
+            assert(no_tlb.get_statistics().tlb_hits == 0);
+            assert(no_tlb.get_statistics().tlb_misses == 0);
+        }
+
+        // 12. Optional direct-mapped cache is observable and write-through,
+        // so the backing memory remains correct after a cache access.
+        {
+            Config cache_cfg = create_mock_config(256, 8, {}, 8);
+            cache_cfg.cache.enabled = true;
+            cache_cfg.cache.line_size = 4;
+            cache_cfg.cache.line_count = 2;
+            cache_cfg.cache.hit_latency = 1;
+            cache_cfg.cache.miss_latency = 5;
+            Memory cache(cache_cfg);
+
+            cache.write(0x10, 0x5A);
+            auto after_write = cache.get_statistics();
+            assert(after_write.cache_misses == 1);
+            assert(cache.read(0x10) == 0x5A);
+            auto after_read = cache.get_statistics();
+            assert(after_read.cache_hits == 1);
+            assert(cache.peek(0x10) == 0x5A);
+            assert(after_read.access_cycles >= 5);
+            cache.read(0x18);
+            assert(cache.get_statistics().cache_evictions == 1);
+        }
+
+        // 13. DMA copies a block without requiring one simulated instruction
+        // per byte and preserves the byte order of the source block.
+        {
+            Config dma_cfg = create_mock_config(256, 8, {}, 8);
+            Memory dma(dma_cfg);
+            dma.write_bytes(0x10, {0x01, 0x02, 0xA0, 0xFF});
+            dma.dma_copy(0x10, 0x80, 4);
+            assert(dma.read_bytes(0x80, 4) ==
+                   std::vector<uint8_t>({0x01, 0x02, 0xA0, 0xFF}));
         }
 
         std::cout << "Memory unit tests passed successfully!\n";
