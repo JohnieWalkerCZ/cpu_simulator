@@ -35,6 +35,7 @@ TESTS=(
     "test_app_settings"
     "test_duplicate"
     "test_example_items"
+    "test_tutorial"
 )
 
 PASSED=0

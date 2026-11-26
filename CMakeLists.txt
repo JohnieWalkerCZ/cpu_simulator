@@ -213,3 +213,10 @@ add_executable(test_example_items
 target_link_libraries(test_example_items PRIVATE cpu_core)
 add_test(NAME test_example_items COMMAND test_example_items)
 set_tests_properties(test_example_items PROPERTIES WORKING_DIRECTORY "${TEST_WORKING_DIR}")
+
+add_executable(test_tutorial
+    tests/test_tutorial.cpp
+)
+target_link_libraries(test_tutorial PRIVATE cpu_core)
+add_test(NAME test_tutorial COMMAND test_tutorial)
+set_tests_properties(test_tutorial PROPERTIES WORKING_DIRECTORY "${TEST_WORKING_DIR}")
