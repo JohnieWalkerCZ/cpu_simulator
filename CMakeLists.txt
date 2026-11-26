@@ -87,6 +87,7 @@ target_link_libraries(cpu_core PUBLIC nlohmann_json)
 
 add_executable(cpu_sim
     src/main.cpp
+    src/ui/app_launcher.cpp
 )
 if(WIN32 AND TARGET SDL2::SDL2main)
     target_link_libraries(cpu_sim SDL2::SDL2main)
@@ -106,6 +107,7 @@ endif()
 
 add_executable(cpu_configurator
     src/configurator_main.cpp
+    src/ui/app_launcher.cpp
 )
 if(WIN32 AND TARGET SDL2::SDL2main)
     target_link_libraries(cpu_configurator SDL2::SDL2main)
