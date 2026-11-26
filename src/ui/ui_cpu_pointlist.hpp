@@ -7,6 +7,12 @@ struct PointList {
 
     void add(ImVec2 p) { points.push_back(p); }
 
+    // Thin unlit wire: shows that a bus exists while no signal is on it.
+    void draw_idle(ImDrawList *draw_list, ImU32 color, float width) const {
+        for (size_t i = 0; i + 1 < points.size(); ++i)
+            draw_list->AddLine(points[i], points[i + 1], color, width);
+    }
+
     void draw(ImDrawList *draw_list, ImU32 base_color, float intensity) const {
         if (points.size() < 2)
             return;
