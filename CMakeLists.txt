@@ -227,7 +227,7 @@ add_test(NAME test_tutorial COMMAND test_tutorial)
 set_tests_properties(test_tutorial PROPERTIES WORKING_DIRECTORY "${TEST_WORKING_DIR}")
 
 add_test(NAME validation_tiny4
-    COMMAND cpu_validate ${CMAKE_CURRENT_SOURCE_DIR}/configs/tiny4.json
+    COMMAND cpu_validate ${CMAKE_CURRENT_SOURCE_DIR}/validation/configs/tiny4_b4.json
             ${CMAKE_CURRENT_SOURCE_DIR}/validation/programs/tiny4_add.asm
             --expect A=4)
 add_test(NAME validation_8bit_von_neumann
@@ -249,4 +249,4 @@ add_test(NAME validation_call_branch_stack
 add_test(NAME validation_declarative_mmio
     COMMAND cpu_validate ${CMAKE_CURRENT_SOURCE_DIR}/configs/8bit.json
             ${CMAKE_CURRENT_SOURCE_DIR}/validation/programs/mmio_multiply.asm
-            --expect R4=65)
+            --expect R0=65)
