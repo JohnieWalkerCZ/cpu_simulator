@@ -327,7 +327,7 @@ inline void UI_SystemSchematic(CPU &cpu, GUIState &gui) {
         gui.show_register_bits ? 96.0f + max_bits * bit_w + 12.0f : 170.0f;
     const float reg_h = 22.0f + rows.size() * row_h;
     const float alu_w = 92.0f, alu_h = 128.0f;
-    const float alu_x = reg_x + reg_w + 72.0f;
+    const float alu_x = reg_x + reg_w + 120.0f;
     const float alu_y =
         blocks_y + std::max(0.0f, (std::min(reg_h, 260.0f) - alu_h) / 2.0f);
     const float mem_x = alu_x + alu_w + 78.0f, mem_w = 200.0f;
@@ -424,45 +424,23 @@ inline void UI_SystemSchematic(CPU &cpu, GUIState &gui) {
     };
     line(lane_x0, abus_y, lane_x1, abus_y, Mix(pal.wire, pal.abus, 0.35f), v.S(3));
     line(lane_x0, dbus_y, lane_x1, dbus_y, Mix(pal.wire, pal.dbus, 0.35f), v.S(3));
-    Text(dl, v, lane_x0 + 2, abus_y - 15, Mix(pal.text_dim, pal.abus, 0.5f),
-         "ADDRESS BUS", 0.75f);
-    Text(dl, v, lane_x0 + 2, dbus_y + 4, Mix(pal.text_dim, pal.dbus, 0.5f),
-         "DATA BUS", 0.75f);
-    line(addr_riser, blocks_y + 22, addr_riser, abus_y, pal.wire, wire_w);
-    line(data_riser, blocks_y + 22, data_riser, dbus_y, pal.wire, wire_w);
+    // Labels sit at the right end, clear of the register risers and capsules.
+    Text(dl, v, lane_x1 - 2 - TextW("ADDRESS BUS", 0.75f), abus_y - 15,
+         Mix(pal.text_dim, pal.abus, 0.5f), "ADDRESS BUS", 0.75f);
+    Text(dl, v, lane_x1 - 2 - TextW("DATA BUS", 0.75f), dbus_y + 4,
+         Mix(pal.text_dim, pal.dbus, 0.5f), "DATA BUS", 0.75f);
     line(mem_atap, dmem_y + dmem_h, mem_atap, abus_y, pal.wire, wire_w);
     line(mem_dtap, dmem_y + dmem_h, mem_dtap, dbus_y, pal.wire, wire_w);
     if (per_n > 0) {
         line(per_atap, blocks_y + per_h, per_atap, abus_y, pal.wire, wire_w);
         line(per_dtap, blocks_y + per_h, per_dtap, dbus_y, pal.wire, wire_w);
     }
-    line(alu_x + alu_w, aluO_y, alu_x + alu_w + 16, aluO_y, pal.wire, wire_w);
-    line(alu_x + alu_w + 16, aluO_y, alu_x + alu_w + 16, wb_y, pal.wire, wire_w);
-    line(alu_x + alu_w + 16, wb_y, wb_riser, wb_y, pal.wire, wire_w);
-    line(wb_riser, wb_y, wb_riser, blocks_y + 22, pal.wire, wire_w);
-    // ALU operand ports: any register can drive A or B, so each port is a
-    // vertical bus along the register rows, then into the ALU input.
-    if (!rows.empty()) {
-        const float first = row_y(0), last = row_y(static_cast<int>(rows.size()) - 1);
-        line(opA_x, std::min(first, aluA_y), opA_x, std::max(last, aluA_y), pal.wire, wire_w);
-        line(opB_x, std::min(first, aluB_y), opB_x, std::max(last, aluB_y), pal.wire, wire_w);
-    }
-    line(opA_x, aluA_y, alu_x, aluA_y, pal.wire, wire_w);
-    line(opB_x, aluB_y, alu_x, aluB_y, pal.wire, wire_w);
-    // The left risers (address, data, write-back) are register file ports.
-    line(wb_riser, blocks_y + 22, reg_x, blocks_y + 22, pal.wire, wire_w);
+    // Register-side wires (operand ports, write-back, address/data risers)
+    // are drawn only while a step uses them, see the active paths below.
     line(ibus_x, harvard ? blocks_y : dmem_y, ibus_x, cu_y + cu_h,
          Mix(pal.wire, pal.ibus, 0.3f), wire_w);
-    // Harvard: instruction memory has its own address path from PC, above
-    // the blocks (the system buses serve the data memory).
     const float iaddr_x = reg_x - 8.0f, iaddr_y = blocks_y - 16.0f,
                 iaddr_tap = mem_x + 60.0f;
-    if (harvard) {
-        line(reg_x, blocks_y + 10, iaddr_x, blocks_y + 10, Mix(pal.wire, pal.abus, 0.2f), wire_w);
-        line(iaddr_x, blocks_y + 10, iaddr_x, iaddr_y, Mix(pal.wire, pal.abus, 0.2f), wire_w);
-        line(iaddr_x, iaddr_y, iaddr_tap, iaddr_y, Mix(pal.wire, pal.abus, 0.2f), wire_w);
-        line(iaddr_tap, iaddr_y, iaddr_tap, blocks_y, Mix(pal.wire, pal.abus, 0.2f), wire_w);
-    }
     // Control lines from the control unit to each block.
     const float ctrl_shift = ticks * 14.0f * v.zoom;
     struct Ctrl {
@@ -790,16 +768,18 @@ inline void UI_SystemSchematic(CPU &cpu, GUIState &gui) {
         const float lvl = h.alu_path;
         if (alu_a_row >= 0)
             lit({ImVec2(reg_x + reg_w, row_y(alu_a_row)), ImVec2(opA_x, row_y(alu_a_row)),
-                 ImVec2(opA_x, aluA_y), ImVec2(alu_x, aluA_y)},
-                pal.alu, lvl, h.alu_a_val, 2);
+                 ImVec2(opA_x, aluA_y),
+                 ImVec2(alu_x - 76, aluA_y), ImVec2(alu_x, aluA_y)},
+                pal.alu, lvl, h.alu_a_val, 3); // capsule next to the ALU
         else if (alu_a_imm)
             lit({ImVec2(imm_drop_x, cu_y + cu_h), ImVec2(imm_drop_x, aluA_y),
                  ImVec2(alu_x, aluA_y)},
                 pal.alu, lvl, h.alu_a_val, 0);
         if (alu_b_row >= 0)
             lit({ImVec2(reg_x + reg_w, row_y(alu_b_row)), ImVec2(opB_x, row_y(alu_b_row)),
-                 ImVec2(opB_x, aluB_y), ImVec2(alu_x, aluB_y)},
-                pal.alu, lvl, h.alu_b_val, 2);
+                 ImVec2(opB_x, aluB_y),
+                 ImVec2(alu_x - 76, aluB_y), ImVec2(alu_x, aluB_y)},
+                pal.alu, lvl, h.alu_b_val, 3); // capsule next to the ALU
         else if (alu_b_imm)
             lit({ImVec2(imm_drop_x, cu_y + cu_h), ImVec2(imm_drop_x, aluB_y),
                  ImVec2(alu_x, aluB_y)},
