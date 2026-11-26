@@ -96,9 +96,6 @@ Also headless:
 * `cpu_grade assignment.json submissions/` grades student programs against
   an assignment's tests ([docs/autograder.md](docs/autograder.md)).
 
-The SOČ submission source is `latex/main-prinos.tex`; `latex/build.sh` builds
-that canonical document. Other `.tex` files in `latex/` are older drafts.
-
 ---
 
 ## System Diagrams & Visualization
