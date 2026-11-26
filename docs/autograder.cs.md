@@ -41,6 +41,34 @@ paměti jsou bajty.
 čeká v paměti `0`, projde i programu, který nic neuloží. Zapište tam předem
 jinou hodnotu (příklad používá 255).
 
+## Režim zadání: student upravuje jen část procesoru
+
+Chcete-li, aby studenti doplnili jednu instrukci nebo ALU operaci daného
+procesoru, dejte jim šablonu CPU s klíčem `assignment_lock` a v zadání místo
+`config` nastavte `template` (tentýž soubor) a `program` (váš testovací
+program). Student odevzdá upravený procesor jako `submission.config`.
+
+```json
+"assignment_lock": {
+  "note": "Doplňte instrukci MUL. Měňte jen mikrokód MUL a výraz MUL_OP.",
+  "editable_instructions": ["MUL/microcode"],
+  "editable_alu_operations": ["MUL_OP/expression"]
+}
+```
+
+U `editable_instructions` a `editable_alu_operations` se uvádí jméno,
+případně s podcestou (`MUL` = celá instrukce, `MUL/microcode` = jen její
+mikrokód); `editable` bere přímo JSON pointery. Vše ostatní včetně samotného
+zámku musí zůstat jako v šabloně, jinak student nedostane žádné body a vidí
+změněnou cestu, např. `changed a locked part of the CPU:
+/alu/operations/0/latency`.
+
+V `cpu_configurator` se u takové šablony zobrazí banner **ASSIGNMENT MODE**
+s poznámkou a povolenými částmi a každá změna zamčené části se objeví
+v záložce Problems. Rozhoduje ale kontrola autograderu proti vaší šabloně.
+
+Příklad: [`examples/autograder/mul_instruction`](../examples/autograder/mul_instruction/assignment.json).
+
 ## Výstup
 
 U každého studenta součet bodů a u každého nesplněného testu důvod, například

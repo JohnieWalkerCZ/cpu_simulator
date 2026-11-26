@@ -348,3 +348,17 @@ add_executable(test_history
 target_link_libraries(test_history PRIVATE cpu_core)
 add_test(NAME test_history COMMAND test_history)
 set_tests_properties(test_history PROPERTIES WORKING_DIRECTORY "${TEST_WORKING_DIR}")
+
+add_executable(test_assignment_lock
+    tests/test_assignment_lock.cpp
+)
+target_link_libraries(test_assignment_lock PRIVATE cpu_core)
+add_test(NAME test_assignment_lock COMMAND test_assignment_lock)
+set_tests_properties(test_assignment_lock PROPERTIES WORKING_DIRECTORY "${TEST_WORKING_DIR}")
+
+# Assignment mode example: student CPUs checked against a locked template.
+add_test(NAME grade_mul_instruction_example
+    COMMAND cpu_grade ${CMAKE_CURRENT_SOURCE_DIR}/examples/autograder/mul_instruction/assignment.json
+            ${CMAKE_CURRENT_SOURCE_DIR}/examples/autograder/mul_instruction/submissions)
+set_tests_properties(grade_mul_instruction_example PROPERTIES PASS_REGULAR_EXPRESSION
+    "cheater: 0 / 4\n    - 6 x 7: changed a locked part of the CPU: /alu/operations/0/latency\n.*  good: 4 / 4\n  wrong: 0 / 4\n")

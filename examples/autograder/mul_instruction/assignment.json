@@ -1,0 +1,50 @@
+{
+  "title": "Implement the MUL instruction on Mini8",
+  "description": "Edit cpu_template.json: only the MUL microcode and the MUL_OP expression may change. Hand in cpu.json.",
+  "template": "cpu_template.json",
+  "program": "test.asm",
+  "submission": {
+    "config": "cpu.json"
+  },
+  "tests": [
+    {
+      "name": "6 x 7",
+      "points": 2,
+      "registers": {
+        "A": 6,
+        "B": 7
+      },
+      "expect": {
+        "registers": {
+          "A": 42
+        }
+      }
+    },
+    {
+      "name": "9 x 1",
+      "points": 1,
+      "registers": {
+        "A": 9,
+        "B": 1
+      },
+      "expect": {
+        "registers": {
+          "A": 9
+        }
+      }
+    },
+    {
+      "name": "16 x 16 wraps to 0",
+      "points": 1,
+      "registers": {
+        "A": 16,
+        "B": 16
+      },
+      "expect": {
+        "registers": {
+          "A": 0
+        }
+      }
+    }
+  ]
+}
