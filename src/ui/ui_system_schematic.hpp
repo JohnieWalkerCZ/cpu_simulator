@@ -183,7 +183,8 @@ inline std::string ArgOf(const MicroOp *uop, const char *key) {
 
 // "ADD R0, R1" from the decoded fields (registers first, then immediates).
 inline std::string InstructionText(const DecodedInstruction &inst,
-                                   const RegisterFile &regs, int data_width) {
+                                   const RegisterFile &regs, int data_width,
+                                   int addr_width) {
     if (!inst.is_valid)
         return "";
     const auto &defs = regs.get_defs();
@@ -200,8 +201,14 @@ inline std::string InstructionText(const DecodedInstruction &inst,
     for (const auto &[name, idx] : inst.regs)
         if (name != "dest" && name != "src" && name != "addr_reg")
             parts.push_back(reg_name(idx));
-    for (const auto &[name, value] : inst.imms)
-        parts.push_back(FormatHexValue(value, data_width));
+    for (const auto &[name, value] : inst.imms) {
+        // Address fields print at address width; any field widens to fit
+        // its value (an 8-bit CPU can still carry a 16-bit address).
+        int width = name.find("addr") != std::string::npos ? addr_width : data_width;
+        while (width < 128 && (value >> width) != 0)
+            width += 4;
+        parts.push_back(FormatHexValue(value, width));
+    }
     std::string text = inst.name;
     for (size_t i = 0; i < parts.size(); ++i)
         text += (i == 0 ? " " : ", ") + parts[i];
@@ -446,6 +453,16 @@ inline void UI_SystemSchematic(CPU &cpu, GUIState &gui) {
     line(wb_riser, blocks_y + 22, reg_x, blocks_y + 22, pal.wire, wire_w);
     line(ibus_x, harvard ? blocks_y : dmem_y, ibus_x, cu_y + cu_h,
          Mix(pal.wire, pal.ibus, 0.3f), wire_w);
+    // Harvard: instruction memory has its own address path from PC, above
+    // the blocks (the system buses serve the data memory).
+    const float iaddr_x = reg_x - 8.0f, iaddr_y = blocks_y - 16.0f,
+                iaddr_tap = mem_x + 60.0f;
+    if (harvard) {
+        line(reg_x, blocks_y + 10, iaddr_x, blocks_y + 10, Mix(pal.wire, pal.abus, 0.2f), wire_w);
+        line(iaddr_x, blocks_y + 10, iaddr_x, iaddr_y, Mix(pal.wire, pal.abus, 0.2f), wire_w);
+        line(iaddr_x, iaddr_y, iaddr_tap, iaddr_y, Mix(pal.wire, pal.abus, 0.2f), wire_w);
+        line(iaddr_tap, iaddr_y, iaddr_tap, blocks_y, Mix(pal.wire, pal.abus, 0.2f), wire_w);
+    }
     // Control lines from the control unit to each block.
     const float ctrl_shift = ticks * 14.0f * v.zoom;
     struct Ctrl {
@@ -500,7 +517,7 @@ inline void UI_SystemSchematic(CPU &cpu, GUIState &gui) {
         else if (fetching || !inst.is_valid)
             instr = "fetch @ " + FormatHexValue(regs.get_pc(), config.addr_width);
         else
-            instr = InstructionText(inst, regs, config.data_width);
+            instr = InstructionText(inst, regs, config.data_width, config.addr_width);
         Text(dl, v, info_x, cu_y + 26, halted ? pal.halt : pal.text, instr, 1.15f);
         std::string sub;
         if (uop) {
@@ -621,7 +638,7 @@ inline void UI_SystemSchematic(CPU &cpu, GUIState &gui) {
             Text(dl, v, mem_x + 10, blocks_y + 25, pal.text_dim,
                  "program, read by fetch", 0.8f);
         }
-        const bool panel_lit = data_access || (route.fetch && !harvard);
+        const bool panel_lit = data_access || (route.fetch && !harvard && h.ir_bus > 0.05f);
         Panel(dl, v, mem_x, dmem_y, mem_w, dmem_h, harvard ? "DATA MEMORY" : "MEMORY",
               Mix(pal.border, route.fetch ? pal.ibus : pal.dbus,
                   panel_lit ? std::max(h.address_bus, h.ir_bus) : 0.0f),
@@ -716,7 +733,12 @@ inline void UI_SystemSchematic(CPU &cpu, GUIState &gui) {
     const float tap_top = to_peripheral ? blocks_y + per_h : dmem_y + dmem_h;
 
     // Address bus: register (or the instruction's address field) -> target.
-    if (addr_row >= 0)
+    // A Harvard fetch uses the instruction-address path instead.
+    if (harvard && route.fetch && addr_row >= 0)
+        lit({ImVec2(reg_x, row_y(addr_row)), ImVec2(iaddr_x, row_y(addr_row)),
+             ImVec2(iaddr_x, iaddr_y), ImVec2(iaddr_tap, iaddr_y), ImVec2(iaddr_tap, blocks_y)},
+            pal.abus, h.address_bus, h.address_val, 2);
+    else if (addr_row >= 0)
         lit({ImVec2(reg_x, row_y(addr_row)), ImVec2(addr_riser, row_y(addr_row)),
              ImVec2(addr_riser, abus_y), ImVec2(tap_a, abus_y), ImVec2(tap_a, tap_top)},
             pal.abus, h.address_bus, h.address_val, 2);
