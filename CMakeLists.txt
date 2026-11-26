@@ -91,6 +91,11 @@ if(WIN32 AND TARGET SDL2::SDL2main)
 endif()
 target_link_libraries(cpu_configurator cpu_core imgui SDL2::SDL2 ${OPENGL_LIBRARIES} ${CMAKE_DL_LIBS})
 
+# Windows: GUI subsystem, so no terminal window appears (SDL2main supplies WinMain).
+if(WIN32)
+    set_target_properties(cpu_sim cpu_configurator PROPERTIES WIN32_EXECUTABLE ON)
+endif()
+
 add_executable(cpu_validate
     src/validation_runner.cpp
 )
