@@ -46,6 +46,16 @@ int main() {
         assert(stats.instruction_counts.at("POP") == 1);
         assert(!cpu.get_executor().get_trace().empty());
 
+        // 8-bit config fetches one byte per unit and this program runs each
+        // instruction exactly once, so fetched units == assembled size.
+        assert(stats.instruction_fetches == code.size());
+        const auto json = cpu.get_executor().stats_json();
+        const int cycles = cpu.get_executor().get_total_cycles();
+        assert(json["stats"]["cycles"] == cycles);
+        assert(json["stats"]["cpi"].get<double>() == cycles / 4.0);
+        assert(json["stats"]["instruction_counts"]["PUSH"] == 1);
+        assert(json.contains("memory"));
+
         const std::string export_path = "/tmp/cpu-simulator-trace-test.json";
         cpu.get_executor().export_diagnostics(export_path);
         std::ifstream exported(export_path);

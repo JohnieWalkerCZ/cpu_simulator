@@ -198,6 +198,8 @@ int main(int argc, char **argv) {
              elapsed == 0 ? 0.0 : (1000000.0 * total_uops) / elapsed},
             {"registers", registers_json(cpu)},
         };
+        // Counters of the last repetition (reset() clears them each run).
+        result.update(cpu.get_executor().stats_json());
         if (!options.trace_path.empty()) {
             write_json(options.trace_path, trace);
             result["trace"] = options.trace_path;

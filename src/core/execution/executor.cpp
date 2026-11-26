@@ -94,6 +94,41 @@ void Executor::trigger_interrupt(int interrupt_id) {
     }
 }
 
+nlohmann::json Executor::stats_json() const {
+    nlohmann::json counts = nlohmann::json::object();
+    for (const auto &[name, count] : stats_.instruction_counts)
+        counts[name] = count;
+    const auto &memory_stats = mem_.get_statistics();
+    return {
+        {"stats",
+         {
+             {"cycles", cycles_},
+             {"instructions", stats_.instructions},
+             {"cpi", stats_.instructions == 0
+                         ? 0.0
+                         : static_cast<double>(cycles_) / stats_.instructions},
+             {"micro_ops", stats_.micro_ops},
+             {"instruction_fetches", stats_.instruction_fetches},
+             {"memory_reads", stats_.memory_reads},
+             {"memory_writes", stats_.memory_writes},
+             {"pipeline_stalls", stats_.pipeline_stalls},
+             {"pipeline_flushes", stats_.pipeline_flushes},
+             {"branch_predictions", stats_.branch_predictions},
+             {"branch_prediction_hits", stats_.branch_prediction_hits},
+             {"instruction_counts", counts},
+         }},
+        {"memory",
+         {
+             {"cache_hits", memory_stats.cache_hits},
+             {"cache_misses", memory_stats.cache_misses},
+             {"cache_evictions", memory_stats.cache_evictions},
+             {"tlb_hits", memory_stats.tlb_hits},
+             {"tlb_misses", memory_stats.tlb_misses},
+             {"access_cycles", memory_stats.access_cycles},
+         }},
+    };
+}
+
 void Executor::export_diagnostics(const std::string &path,
                                   const std::string &format) const {
     std::ofstream output(path);
@@ -107,26 +142,7 @@ void Executor::export_diagnostics(const std::string &path,
                    << ',' << entry.instruction << '\n';
         return;
     }
-    nlohmann::json result;
-    result["stats"] = {
-        {"instructions", stats_.instructions},
-        {"micro_ops", stats_.micro_ops},
-        {"memory_reads", stats_.memory_reads},
-        {"memory_writes", stats_.memory_writes},
-        {"pipeline_stalls", stats_.pipeline_stalls},
-        {"pipeline_flushes", stats_.pipeline_flushes},
-        {"branch_predictions", stats_.branch_predictions},
-        {"branch_prediction_hits", stats_.branch_prediction_hits},
-    };
-    const auto &memory_stats = mem_.get_statistics();
-    result["memory"] = {
-        {"cache_hits", memory_stats.cache_hits},
-        {"cache_misses", memory_stats.cache_misses},
-        {"cache_evictions", memory_stats.cache_evictions},
-        {"tlb_hits", memory_stats.tlb_hits},
-        {"tlb_misses", memory_stats.tlb_misses},
-        {"access_cycles", memory_stats.access_cycles},
-    };
+    nlohmann::json result = stats_json();
     result["trace"] = nlohmann::json::array();
     for (const auto &entry : trace_)
         result["trace"].push_back({
@@ -172,6 +188,7 @@ void Executor::step_uop() {
             raw = (raw << unit_bits) | next_unit;
         }
 
+        stats_.instruction_fetches += units_fetched_;
         current_inst_.raw_bits = raw;
         last_addr_val_ = fetch_pc_;
         last_data_val_ = raw;
