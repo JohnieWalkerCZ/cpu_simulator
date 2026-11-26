@@ -134,6 +134,8 @@ struct Options {
     std::string result_path;
     std::string trace_path;
     int max_uops = 10000;
+    int latency = -1;              // --latency: override for every instruction
+    std::string latency_mode = ""; // --latency-mode: strict|bottleneck|additive
     int repetitions = 1;
     std::vector<std::string> expectations;
 };
@@ -143,7 +145,8 @@ Options parse_options(int argc, char **argv) {
         throw std::runtime_error(
             "Usage: cpu_validate <config.json> <program.asm> "
             "[--max-uops N] [--repetitions N] [--expect REGISTER=VALUE] "
-            "[--result file] [--trace file]\n"
+            "[--result file] [--trace file] [--latency N] "
+            "[--latency-mode strict|bottleneck|additive]\n"
             "       cpu_validate --compare <trace_a.json> <trace_b.json> "
             "[--instructions]");
 
@@ -151,7 +154,8 @@ Options parse_options(int argc, char **argv) {
     for (int i = 3; i < argc; ++i) {
         const std::string arg = argv[i];
         if ((arg == "--max-uops" || arg == "--repetitions" || arg == "--expect" ||
-             arg == "--result" || arg == "--trace") &&
+             arg == "--result" || arg == "--trace" || arg == "--latency" ||
+             arg == "--latency-mode") &&
             ++i < argc) {
             if (arg == "--max-uops")
                 options.max_uops = std::stoi(argv[i]);
@@ -161,6 +165,10 @@ Options parse_options(int argc, char **argv) {
                 options.expectations.emplace_back(argv[i]);
             else if (arg == "--result")
                 options.result_path = argv[i];
+            else if (arg == "--latency")
+                options.latency = std::stoi(argv[i]);
+            else if (arg == "--latency-mode")
+                options.latency_mode = argv[i];
             else
                 options.trace_path = argv[i];
         } else {
@@ -169,6 +177,10 @@ Options parse_options(int argc, char **argv) {
     }
     if (options.max_uops < 1 || options.repetitions < 1)
         throw std::runtime_error("--max-uops and --repetitions must be positive");
+    if (!options.latency_mode.empty() && options.latency < 1)
+        throw std::runtime_error("--latency-mode requires --latency N (N >= 1)");
+    if (options.latency == 0 || options.latency < -1)
+        throw std::runtime_error("--latency must be at least 1");
     if (!options.trace_path.empty() && options.repetitions != 1)
         throw std::runtime_error("--trace requires --repetitions 1");
     return options;
@@ -224,6 +236,26 @@ int main(int argc, char **argv) {
         if (!config.validate())
             throw std::runtime_error("Invalid configuration: " + config.get_error());
 
+        // Benchmark knob: give every instruction the same latency budget and
+        // mode, like setting "latency"/"latency_mode" on each one in JSON.
+        if (options.latency > 0) {
+            const std::string mode =
+                options.latency_mode.empty() ? "bottleneck" : options.latency_mode;
+            LatencyMode parsed;
+            if (mode == "strict")
+                parsed = LatencyMode::STRICT;
+            else if (mode == "bottleneck")
+                parsed = LatencyMode::BOTTLENECK;
+            else if (mode == "additive")
+                parsed = LatencyMode::ADDITIVE;
+            else
+                throw std::runtime_error("Unknown --latency-mode: " + mode);
+            for (auto &instruction : config.instructions) {
+                instruction.execution_latency = options.latency;
+                instruction.latency_mode = parsed;
+            }
+        }
+
         Assembler assembler(config);
         const auto program = assembler.assemble(read_text_file(options.program_path));
 
@@ -278,6 +310,13 @@ int main(int argc, char **argv) {
             {"simulation_steps", uops},
             {"cycles", cpu.get_executor().get_total_cycles()},
             {"repetitions", options.repetitions},
+            {"latency_override",
+             options.latency > 0
+                 ? nlohmann::json{{"latency", options.latency},
+                                  {"mode", options.latency_mode.empty()
+                                               ? "bottleneck"
+                                               : options.latency_mode}}
+                 : nlohmann::json(nullptr)},
             {"mean_wall_microseconds", static_cast<double>(elapsed) / options.repetitions},
             {"simulation_steps_per_second",
              elapsed == 0 ? 0.0 : (1000000.0 * total_uops) / elapsed},
