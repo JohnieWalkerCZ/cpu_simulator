@@ -98,6 +98,11 @@ target_link_libraries(cpu_validate PRIVATE cpu_core)
 
 enable_testing()
 
+# Tests check with assert(); keep it active in Release builds too, otherwise
+# NDEBUG turns every check into a no-op and the suite passes vacuously.
+# Applies only to targets created below this line (the test executables).
+add_compile_options(-UNDEBUG)
+
 set(TEST_WORKING_DIR "${CMAKE_CURRENT_SOURCE_DIR}/tests")
 
 # 1. Config Parser Test
