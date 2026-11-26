@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CPU Sandbox</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #1a1a1f; color: #ddd;
+               font-family: system-ui, sans-serif; }
+  canvas { display: block; position: fixed; inset: 0; width: 100vw; height: 100vh; }
+  #status { position: fixed; inset: 0; display: grid; place-items: center; font-size: 18px; }
+</style>
+</head>
+<body>
+<div id="status">Loading CPU Sandbox…</div>
+<canvas id="canvas" oncontextmenu="event.preventDefault()" tabindex="-1"></canvas>
+<script>
+  var Module = {
+    canvas: document.getElementById('canvas'),
+    setStatus: function (text) {
+      var status = document.getElementById('status');
+      status.textContent = text;
+      status.style.display = text ? 'grid' : 'none';
+    },
+    print: function (text) { console.log(text); },
+    printErr: function (text) { console.error(text); }
+  };
+  window.addEventListener('error', function () {
+    Module.setStatus('The simulator stopped with an error; see the browser console.');
+  });
+</script>
+{{{ SCRIPT }}}
+</body>
+</html>

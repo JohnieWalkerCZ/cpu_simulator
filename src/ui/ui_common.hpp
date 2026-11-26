@@ -805,6 +805,38 @@ inline int GetRegisterGridWidth(const RegisterDef &def,
 
 inline void CaptureSnapshot(CPU &cpu, GUIState &gui) { gui.history.record(cpu); }
 
+// One RUN step (instruction or micro-op): stops at breakpoints, records the
+// timeline and turns exceptions into a hardware fault. Returns false when
+// the CPU is not (or no longer) running. Caller holds gui.cpu_mutex.
+inline bool RunOneStep(CPU &cpu, GUIState &gui) {
+    if (!gui.is_running.load() || cpu.is_halted() || !gui.cpu_error_message.empty())
+        return false;
+
+    if (cpu.get_executor().get_state() == ExecutionState::FETCH) {
+        word_t pc = cpu.get_registers().get_pc();
+        if (gui.breakpoints.count(pc) && gui.last_breakpoint_hit != pc) {
+            gui.is_running = false;
+            gui.last_breakpoint_hit = pc;
+            return false;
+        }
+        if (gui.last_breakpoint_hit != pc)
+            gui.last_breakpoint_hit = ~static_cast<word_t>(0);
+        CaptureSnapshot(cpu, gui);
+    }
+
+    try {
+        if (gui.run_by_uop.load())
+            cpu.step_uop();
+        else
+            cpu.step();
+    } catch (const std::exception &e) {
+        gui.is_running = false;
+        gui.cpu_error_message = e.what();
+        return false;
+    }
+    return true;
+}
+
 // Runs on a dedicated background thread so that high clock_speed settings
 // can step the CPU as fast as requested without starving the SDL/ImGui
 // render loop. Every access to `cpu` or to the shared GUIState fields it
@@ -832,31 +864,25 @@ inline void RunCPUWorkerLoop(CPU &cpu, GUIState &gui) {
         last_step = now;
 
         std::lock_guard<std::mutex> lock(gui.cpu_mutex);
-        if (!gui.is_running.load() || cpu.is_halted() ||
-            !gui.cpu_error_message.empty()) {
-            continue;
-        }
-
-        if (cpu.get_executor().get_state() == ExecutionState::FETCH) {
-            word_t pc = cpu.get_registers().get_pc();
-            if (gui.breakpoints.count(pc) && gui.last_breakpoint_hit != pc) {
-                gui.is_running = false;
-                gui.last_breakpoint_hit = pc;
-                continue;
-            }
-            if (gui.last_breakpoint_hit != pc)
-                gui.last_breakpoint_hit = ~static_cast<word_t>(0);
-            CaptureSnapshot(cpu, gui);
-        }
-
-        try {
-            if (gui.run_by_uop.load())
-                cpu.step_uop();
-            else
-                cpu.step();
-        } catch (const std::exception &e) {
-            gui.is_running = false;
-            gui.cpu_error_message = e.what();
-        }
+        RunOneStep(cpu, gui);
     }
+}
+
+// Steps for one rendered frame where there is no worker thread (browser
+// build): as many steps as clock_speed allows for `delta_time` seconds,
+// capped so a huge speed cannot freeze the page. Caller holds cpu_mutex.
+inline void RunStepsForFrame(CPU &cpu, GUIState &gui, float delta_time) {
+    static double budget = 0.0;
+    if (!gui.is_running.load()) {
+        budget = 0.0;
+        return;
+    }
+    budget += static_cast<double>(delta_time) * gui.clock_speed.load();
+    for (int steps = 0; budget >= 1.0 && steps < 20000; ++steps) {
+        budget -= 1.0;
+        if (!RunOneStep(cpu, gui))
+            break;
+    }
+    if (budget > 1.0)
+        budget = 1.0; // do not pile up steps skipped by the cap
 }

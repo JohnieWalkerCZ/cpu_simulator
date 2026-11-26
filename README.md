@@ -167,6 +167,23 @@ To compile the project, ensure your development environment has:
    * `cpu_configurator`: The graphical CPU configurator (see below).
    * `test_*`: Verification binaries mapping to each core engine component.
 
+### Browser Build (WebAssembly)
+`cpu_sim` also builds for the browser with [Emscripten](https://emscripten.org/)
+(no SDL2/OpenGL install needed; Emscripten supplies SDL2 and WebGL2):
+
+```bash
+emcmake cmake -S . -B build-web -DCMAKE_BUILD_TYPE=Release
+cmake --build build-web --target cpu_sim
+python3 -m http.server 8000 --directory build-web
+```
+
+Open `http://localhost:8000/cpu_sim.html`. The shipped `configs/` are built
+into the page; pick one with `?config=16bit` (default `8bit`). The output is
+four static files (`cpu_sim.html`, `.js`, `.wasm`, `.data`) that any static
+web host can serve. In the browser the CPU steps once per rendered frame
+instead of on a worker thread, the window layout is not saved between
+visits, and the configurator cannot be launched from the simulator.
+
 ---
 
 ## Graphical Configurator
