@@ -1,6 +1,7 @@
 #include "core/assembly/assembler.hpp"
 #include "core/cpu.hpp"
 #include "core/wide_int.hpp"
+#include <algorithm>
 #include <chrono>
 #include <fstream>
 #include <iostream>
@@ -55,6 +56,78 @@ nlohmann::json registers_json(const CPU &cpu) {
     return registers;
 }
 
+// Compare two traces written by --trace. With instructions_only, keep only
+// instruction boundaries (state "fetch" = previous instruction finished, plus
+// the final step) and only architectural fields, so CPUs with different
+// micro-timing but the same program results still match.
+int compare_traces(const std::string &path_a, const std::string &path_b,
+                   bool instructions_only) {
+    auto load = [&](const std::string &path) {
+        nlohmann::json trace = nlohmann::json::parse(read_text_file(path));
+        if (!trace.is_array())
+            throw std::runtime_error(path + " is not a trace (expected a JSON array)");
+        if (!instructions_only)
+            return trace;
+        nlohmann::json boundaries = nlohmann::json::array();
+        for (size_t i = 0; i < trace.size(); ++i) {
+            if (trace[i].value("state", "") != "fetch" && i + 1 != trace.size())
+                continue;
+            boundaries.push_back({{"instruction_index", boundaries.size()},
+                                  {"pc", trace[i]["pc"]},
+                                  {"instruction", trace[i]["instruction"]},
+                                  {"registers", trace[i].value("registers",
+                                                               nlohmann::json())}});
+        }
+        return boundaries;
+    };
+    const nlohmann::json a = load(path_a);
+    const nlohmann::json b = load(path_b);
+
+    const size_t common = std::min(a.size(), b.size());
+    for (size_t i = 0; i < common; ++i) {
+        if (a[i] == b[i])
+            continue;
+        // Name differing fields; for "registers" name each register.
+        nlohmann::json fields = nlohmann::json::array();
+        auto diff = [&](const nlohmann::json &x, const nlohmann::json &y,
+                        const std::string &prefix, auto &&self) -> void {
+            for (const auto &[key, value] : x.items()) {
+                if (y.contains(key) && y[key] == value)
+                    continue;
+                if (key == "registers" && value.is_object() && y.contains(key) &&
+                    y[key].is_object())
+                    self(value, y[key], "registers.", self);
+                else
+                    fields.push_back(prefix + key);
+            }
+            for (const auto &[key, value] : y.items())
+                if (!x.contains(key))
+                    fields.push_back(prefix + key);
+        };
+        diff(a[i], b[i], "", diff);
+        std::cout << nlohmann::ordered_json{{"match", false},
+                                    {"index", i},
+                                    {"differing_fields", fields},
+                                    {"a", a[i]},
+                                    {"b", b[i]}}
+                         .dump(2)
+                  << '\n';
+        return 1;
+    }
+    if (a.size() != b.size()) {
+        std::cout << nlohmann::ordered_json{{"match", false},
+                                    {"index", common},
+                                    {"reason", "traces differ in length"},
+                                    {"length_a", a.size()},
+                                    {"length_b", b.size()}}
+                         .dump(2)
+                  << '\n';
+        return 1;
+    }
+    std::cout << nlohmann::ordered_json{{"match", true}, {"compared", common}}.dump(2) << '\n';
+    return 0;
+}
+
 struct Options {
     std::string config_path;
     std::string program_path;
@@ -70,7 +143,9 @@ Options parse_options(int argc, char **argv) {
         throw std::runtime_error(
             "Usage: cpu_validate <config.json> <program.asm> "
             "[--max-uops N] [--repetitions N] [--expect REGISTER=VALUE] "
-            "[--result file] [--trace file]");
+            "[--result file] [--trace file]\n"
+            "       cpu_validate --compare <trace_a.json> <trace_b.json> "
+            "[--instructions]");
 
     Options options{argv[1], argv[2]};
     for (int i = 3; i < argc; ++i) {
@@ -135,6 +210,15 @@ void write_json(const std::string &path, const nlohmann::json &value) {
 
 int main(int argc, char **argv) {
     try {
+        if (argc >= 2 && std::string(argv[1]) == "--compare") {
+            const bool instructions_only =
+                argc == 5 && std::string(argv[4]) == "--instructions";
+            if (argc != 4 && !instructions_only)
+                throw std::runtime_error(
+                    "Usage: cpu_validate --compare <trace_a.json> "
+                    "<trace_b.json> [--instructions]");
+            return compare_traces(argv[2], argv[3], instructions_only);
+        }
         const Options options = parse_options(argc, argv);
         Config config = Config::from_file(options.config_path);
         if (!config.validate())
@@ -168,6 +252,7 @@ int main(int argc, char **argv) {
                         {"uop_index", executor.get_current_uop_index()},
                         {"address", word_json(executor.get_last_addr_val(), config.addr_width)},
                         {"data", raw_word_json(executor.get_last_data_val())},
+                        {"registers", registers_json(cpu)},
                     });
                 }
             }
