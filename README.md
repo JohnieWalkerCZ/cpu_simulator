@@ -55,8 +55,35 @@ src/configurator_main.cpp  Configurator entry point
 tests/                 Core and configurator tests
 README.cs.md           Czech overview
 CONFIGURATION.md       Configuration reference
+VALIDATION.md          Reproducible simulator validation
+validation/programs/   Assembly programs used by CTest validation
 CONFIGURATION.cs.md    Czech configuration overview
 ```
+---
+
+## Reproducible Validation
+
+The `cpu_validate` executable runs a JSON-defined architecture headlessly,
+assembles a supplied program, checks expected register values, and can export a
+deterministic JSON execution trace. The checked matrix covers 4-bit, 8-bit,
+16-bit, Von Neumann, and Harvard configurations.
+
+```bash
+./run_validation.sh
+```
+
+For a single trace-producing run:
+
+```bash
+./run_demo.sh
+```
+
+See [VALIDATION.md](VALIDATION.md) for the methodology, observed results,
+scope comparison, and model limitations.
+
+The SOČ submission source is `latex/main-prinos.tex`; `latex/build.sh` builds
+that canonical document. Other `.tex` files in `latex/` are older drafts.
+
 ---
 
 ## System Diagrams & Visualization
