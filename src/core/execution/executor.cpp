@@ -391,7 +391,9 @@ void Executor::step_uop() {
         previous_dest_registers_.clear();
         if (config_.pipeline.enabled && current_inst_.regs.count("dest"))
             previous_dest_registers_.push_back(current_inst_.regs.at("dest"));
-        if (current_is_branch_) {
+        // Branch flush/prediction model a pipeline; without one a taken
+        // branch costs nothing extra.
+        if (current_is_branch_ && config_.pipeline.enabled) {
             if (config_.pipeline.branch_prediction) {
                 stats_.branch_predictions++;
                 bool predicted = config_.pipeline.predictor == "taken";
