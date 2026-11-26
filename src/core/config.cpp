@@ -463,9 +463,8 @@ Config Config::from_file(const std::string &path) {
     std::ifstream f(path);
     if (!f.is_open())
         throw std::runtime_error("Cannot open: " + path);
-    nlohmann::json j;
-    f >> j;
-    return from_json(j);
+    // parse() rejects trailing content; `f >> j` would silently ignore it.
+    return from_json(nlohmann::json::parse(f));
 }
 
 bool Config::validate() const {
