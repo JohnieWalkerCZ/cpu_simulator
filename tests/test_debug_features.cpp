@@ -1,6 +1,7 @@
 #include "core/assembly/assembler.hpp"
 #include "core/cpu.hpp"
 #include <cassert>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <iterator>
@@ -56,7 +57,10 @@ int main() {
         assert(json["stats"]["instruction_counts"]["PUSH"] == 1);
         assert(json.contains("memory"));
 
-        const std::string export_path = "/tmp/cpu-simulator-trace-test.json";
+        // Temp dir of the OS: /tmp does not exist on Windows.
+        const std::string export_path =
+            (std::filesystem::temp_directory_path() / "cpu-simulator-trace-test.json")
+                .string();
         cpu.get_executor().export_diagnostics(export_path);
         std::ifstream exported(export_path);
         assert(exported.good());

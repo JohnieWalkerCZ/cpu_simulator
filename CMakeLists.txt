@@ -22,7 +22,9 @@ file(COPY ${nlohmann_json_single_SOURCE_DIR}/json.hpp
      DESTINATION ${nlohmann_json_single_SOURCE_DIR}/nlohmann)
 
 add_library(nlohmann_json INTERFACE)
-target_include_directories(nlohmann_json INTERFACE ${nlohmann_json_single_SOURCE_DIR})
+# SYSTEM: warnings inside the third-party header (e.g. GCC 16 deprecating
+# std::is_trivial, used by nlohmann/json 3.12.0) are not ours to fix.
+target_include_directories(nlohmann_json SYSTEM INTERFACE ${nlohmann_json_single_SOURCE_DIR})
 
 if(EMSCRIPTEN)
     # Browser build (emcmake cmake -S . -B build-web): Emscripten's SDL2
