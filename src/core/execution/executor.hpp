@@ -23,6 +23,7 @@ struct ExecutionTraceEntry {
 struct ExecutionStats {
     uint64_t instructions = 0;
     uint64_t micro_ops = 0;
+    uint64_t instruction_fetches = 0; // memory units read while fetching
     uint64_t memory_reads = 0;
     uint64_t memory_writes = 0;
     std::unordered_map<std::string, uint64_t> instruction_counts;
@@ -56,6 +57,9 @@ class Executor {
     const ExecutionStats &get_stats() const { return stats_; }
     const std::deque<ExecutionTraceEntry> &get_trace() const { return trace_; }
     void clear_trace() { trace_.clear(); }
+    // Counters plus derived CPI and memory-subsystem statistics, shared by
+    // export_diagnostics() and cpu_validate.
+    nlohmann::json stats_json() const;
     void export_diagnostics(const std::string &path,
                             const std::string &format = "json") const;
     void set_watchpoint_callback(WatchpointCallback callback) {

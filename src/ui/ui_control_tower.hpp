@@ -135,6 +135,11 @@ inline void UI_ControlTower(CPU &cpu, GUIState &state,
     ImGui::Text("Instructions: %llu | Micro-ops: %llu",
                 static_cast<unsigned long long>(stats.instructions),
                 static_cast<unsigned long long>(stats.micro_ops));
+    if (stats.instructions > 0)
+        ImGui::Text("CPI: %.2f | Fetched units: %llu",
+                    static_cast<double>(cpu.get_executor().get_total_cycles()) /
+                        stats.instructions,
+                    static_cast<unsigned long long>(stats.instruction_fetches));
     ImGui::Text("Memory reads: %llu | writes: %llu",
                 static_cast<unsigned long long>(stats.memory_reads),
                 static_cast<unsigned long long>(stats.memory_writes));
