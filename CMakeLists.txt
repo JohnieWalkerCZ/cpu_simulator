@@ -287,6 +287,37 @@ add_test(NAME compare_detects_different_program
             --instructions)
 set_tests_properties(compare_von_neumann_harvard compare_detects_different_program
     PROPERTIES FIXTURES_REQUIRED traces)
+# Benchmarks (benchmarks/run_benchmarks.py builds the tables): every program
+# must give its arithmetic result on every configuration it targets.
+set(BENCH ${CMAKE_CURRENT_SOURCE_DIR}/benchmarks/programs)
+foreach(cfg 8bit 8bit_harvard 16bit)
+    foreach(case mul_loop:R0=15 sum_n:R0=210 fib:R0=55)
+        string(REPLACE ":" ";" parts ${case})
+        list(GET parts 0 prog)
+        list(GET parts 1 expect)
+        add_test(NAME bench_${cfg}_${prog}
+            COMMAND cpu_validate ${CMAKE_CURRENT_SOURCE_DIR}/configs/${cfg}.json
+                    ${BENCH}/r/${prog}.asm --expect ${expect})
+    endforeach()
+endforeach()
+add_test(NAME bench_16bit_mul_native
+    COMMAND cpu_validate ${CMAKE_CURRENT_SOURCE_DIR}/configs/16bit.json
+            ${BENCH}/r/mul_native.asm --expect R0=15)
+add_test(NAME bench_mini8_mul_loop
+    COMMAND cpu_validate ${CMAKE_CURRENT_SOURCE_DIR}/configs/mini8.json
+            ${BENCH}/mini8/mul_loop.asm --expect A=15)
+add_test(NAME bench_mini8_sum_n
+    COMMAND cpu_validate ${CMAKE_CURRENT_SOURCE_DIR}/configs/mini8.json
+            ${BENCH}/mini8/sum_n.asm --expect A=210)
+# Strict latency L: each instruction takes fetch + decode + L + done cycles,
+# HLT stops after 3; no pipeline, so taken branches add nothing.
+# sum_n runs 63 instructions: 62 * (3 + 4) + 3 = 437.
+add_test(NAME bench_strict_latency_formula
+    COMMAND cpu_validate ${CMAKE_CURRENT_SOURCE_DIR}/configs/8bit.json
+            ${BENCH}/r/sum_n.asm --expect R0=210 --latency 4 --latency-mode strict)
+set_tests_properties(bench_strict_latency_formula PROPERTIES
+    PASS_REGULAR_EXPRESSION "\"cycles\": 437,")
+
 # Match the report, not just a non-zero exit: a missing trace file must not pass.
 set_tests_properties(compare_detects_different_program PROPERTIES
     PASS_REGULAR_EXPRESSION "\"match\": false")
