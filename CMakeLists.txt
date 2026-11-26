@@ -329,3 +329,15 @@ add_executable(test_debug_features
 target_link_libraries(test_debug_features PRIVATE cpu_core)
 add_test(NAME test_debug_features COMMAND test_debug_features)
 set_tests_properties(test_debug_features PROPERTIES WORKING_DIRECTORY "${TEST_WORKING_DIR}")
+
+add_executable(cpu_grade
+    src/grader.cpp
+)
+target_link_libraries(cpu_grade PRIVATE cpu_core)
+
+# Autograder example: fixed scores for the five sample submissions.
+add_test(NAME grade_multiply_example
+    COMMAND cpu_grade ${CMAKE_CURRENT_SOURCE_DIR}/examples/autograder/multiply/assignment.json
+            ${CMAKE_CURRENT_SOURCE_DIR}/examples/autograder/multiply/submissions)
+set_tests_properties(grade_multiply_example PROPERTIES PASS_REGULAR_EXPRESSION
+    "alice: 6 / 6\n  bob: 4 / 6\n.*  carol: 0 / 6\n.*  dave: 0 / 6\n.*  erin: 0 / 6\n")

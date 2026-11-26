@@ -81,6 +81,16 @@ For a single trace-producing run:
 See [VALIDATION.md](VALIDATION.md) for the methodology, observed results,
 scope comparison, and model limitations.
 
+Also headless:
+
+* `cpu_validate --compare a.json b.json [--instructions]` finds the first
+  difference between two execution traces (see VALIDATION.md).
+* `python3 benchmarks/run_benchmarks.py` runs the same programs on several
+  configurations and latency modes and writes cycle/CPI tables
+  ([benchmarks/README.md](benchmarks/README.md)).
+* `cpu_grade assignment.json submissions/` grades student programs against
+  an assignment's tests ([docs/autograder.md](docs/autograder.md)).
+
 The SOČ submission source is `latex/main-prinos.tex`; `latex/build.sh` builds
 that canonical document. Other `.tex` files in `latex/` are older drafts.
 
