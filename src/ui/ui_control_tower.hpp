@@ -40,30 +40,22 @@ inline void UI_ControlTower(CPU &cpu, GUIState &state,
             state.cpu_error_message = e.what();
         }
 
-    ImGui::SameLine();
-    bool history_empty = state.history.empty();
-    if (history_empty)
-        ImGui::BeginDisabled();
-
-    if (ImGui::Button("STEP BACK")) {
-        auto snap = state.history.back();
-        state.history.pop_back();
-
-        cpu.get_registers().set_physical_registers(snap.physical_registers);
-        cpu.get_memory().restore_snapshot(snap.mem_snapshot);
-
-        cpu.get_executor().restore_snapshot(snap.executor_state);
-        auto &peripherals = cpu.get_peripherals();
-        for (size_t i = 0; i < peripherals.size() && i < snap.peripheral_snapshots.size(); ++i)
-            peripherals[i].restore_snapshot(snap.peripheral_snapshots[i]);
-
+    // After moving in time: stop, clear a fault from the abandoned future.
+    auto after_time_travel = [&] {
         state.is_running = false;
         state.cpu_error_message = "";
         state.last_breakpoint_hit = ~static_cast<word_t>(0);
         state.highlighter = BusHighlighter();
-    }
+    };
 
-    if (history_empty)
+    ImGui::SameLine();
+    const bool can_step_back = state.history.size() > 0 &&
+                               (state.history.at_live() || state.history.cursor() > 0);
+    if (!can_step_back)
+        ImGui::BeginDisabled();
+    if (ImGui::Button("STEP BACK") && state.history.step_back(cpu))
+        after_time_travel();
+    if (!can_step_back)
         ImGui::EndDisabled();
 
     ImGui::SameLine();
@@ -76,6 +68,33 @@ inline void UI_ControlTower(CPU &cpu, GUIState &state,
         state.last_breakpoint_hit = ~static_cast<word_t>(0);
         state.last_watchpoint_hit = ~static_cast<word_t>(0);
         cpu.get_executor().clear_trace();
+    }
+
+    // Timeline: every recorded state; the right end is the newest. While
+    // looking at the past, stepping continues from there and drops the rest.
+    if (state.history.size() > 0) {
+        const bool live = state.history.at_live();
+        const int last = static_cast<int>(live ? state.history.size()
+                                               : state.history.size() - 1);
+        int position = live ? last : static_cast<int>(state.history.cursor());
+        const int cycle = position < static_cast<int>(state.history.size())
+                              ? state.history.cycle_at(static_cast<size_t>(position))
+                              : cpu.get_executor().get_total_cycles();
+        ImGui::SetNextItemWidth(-160.0f);
+        if (ImGui::SliderInt("##timeline", &position, 0, last, "") &&
+            !(live && position == last)) {
+            state.history.seek(cpu, static_cast<size_t>(position));
+            after_time_travel();
+        }
+        ImGui::SameLine();
+        ImGui::Text("Timeline: cycle %d", cycle);
+        if (!live) {
+            ImGui::SameLine();
+            if (ImGui::SmallButton("Latest")) {
+                state.history.seek(cpu, state.history.size() - 1);
+                after_time_travel();
+            }
+        }
     }
 
     if (!state.cpu_error_message.empty()) {

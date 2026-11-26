@@ -41,6 +41,11 @@ The simulator includes a dynamic multi-pass assembler, a microcoded instruction 
 * Includes state variables, internal registers, and Abstract Syntax Tree (AST) triggers evaluated during system clock ticks or memory read/write events.
 * Integrated system hooks for virtual UART terminals, input streams, timer ticks, and co-processor devices.
 
+### 7. Execution Timeline
+* The Control Tower records the full machine state (registers, memory, executor, peripherals) before each step, up to the last 1000 steps.
+* **STEP BACK** goes one recorded step back; the timeline slider jumps to any recorded point and forward again, and **Latest** returns to the newest state.
+* Stepping or running from an earlier point continues from there and drops the later states. Loading a new program clears the timeline.
+
 ---
 
 ## Project Structure
