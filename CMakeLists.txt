@@ -24,8 +24,18 @@ file(COPY ${nlohmann_json_single_SOURCE_DIR}/json.hpp
 add_library(nlohmann_json INTERFACE)
 target_include_directories(nlohmann_json INTERFACE ${nlohmann_json_single_SOURCE_DIR})
 
+if(EMSCRIPTEN)
+    # Browser build (emcmake cmake -S . -B build-web): Emscripten's SDL2
+    # port and WebGL2 stand in for the system SDL2 and OpenGL.
+    add_library(SDL2::SDL2 INTERFACE IMPORTED)
+    set_target_properties(SDL2::SDL2 PROPERTIES
+        INTERFACE_COMPILE_OPTIONS "-sUSE_SDL=2"
+        INTERFACE_LINK_OPTIONS "-sUSE_SDL=2")
+    set(OPENGL_LIBRARIES "")
+else()
 find_package(SDL2 REQUIRED)
 find_package(OpenGL REQUIRED)
+endif()
 
 if(NOT TARGET SDL2::SDL2)
     add_library(SDL2::SDL2 INTERFACE IMPORTED)
@@ -82,6 +92,17 @@ if(WIN32 AND TARGET SDL2::SDL2main)
     target_link_libraries(cpu_sim SDL2::SDL2main)
 endif()
 target_link_libraries(cpu_sim cpu_core imgui SDL2::SDL2 ${OPENGL_LIBRARIES} ${CMAKE_DL_LIBS})
+if(EMSCRIPTEN)
+    # cpu_sim.html + .js + .wasm + .data (the configs, mounted at /configs).
+    set_target_properties(cpu_sim PROPERTIES SUFFIX ".html")
+    target_link_options(cpu_sim PRIVATE
+        -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2
+        -sALLOW_MEMORY_GROWTH=1
+        --preload-file ${CMAKE_CURRENT_SOURCE_DIR}/configs@/configs
+        --shell-file ${CMAKE_CURRENT_SOURCE_DIR}/web/shell.html)
+    set_property(TARGET cpu_sim APPEND PROPERTY LINK_DEPENDS
+        ${CMAKE_CURRENT_SOURCE_DIR}/web/shell.html)
+endif()
 
 add_executable(cpu_configurator
     src/configurator_main.cpp

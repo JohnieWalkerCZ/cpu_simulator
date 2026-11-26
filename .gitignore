@@ -1,4 +1,5 @@
 build/
+build-web/
 diagrams/*.png
 latex/*.aux
 latex/*.fdb_latexmk

@@ -39,18 +39,18 @@ Memory::Memory(const Config &config)
 }
 
 uint8_t Memory::read_page_byte(const PageTable &pages, word_t address) {
-    auto it = pages.find(address / PAGE_SIZE);
+    auto it = pages.find(address / PAGE_BYTES);
     if (it == pages.end())
         return 0;
-    return it->second[static_cast<size_t>(address % PAGE_SIZE)];
+    return it->second[static_cast<size_t>(address % PAGE_BYTES)];
 }
 
 void Memory::write_page_byte(PageTable &pages, word_t address,
                              uint8_t value) {
-    auto &page = pages[address / PAGE_SIZE];
+    auto &page = pages[address / PAGE_BYTES];
     if (page.empty())
-        page.assign(PAGE_SIZE, 0);
-    page[static_cast<size_t>(address % PAGE_SIZE)] = value;
+        page.assign(PAGE_BYTES, 0);
+    page[static_cast<size_t>(address % PAGE_BYTES)] = value;
 }
 
 void Memory::check_access(word_t address, bool req_r, bool req_w,

@@ -21,7 +21,7 @@ struct MMIORegion {
 
 class Memory {
   public:
-    static constexpr uint64_t PAGE_SIZE = 65536; // 64 KB pages
+    static constexpr uint64_t PAGE_BYTES = 65536; // 64 KB pages
 
     // Address space is backed by lazily-allocated pages rather than one
     // contiguous buffer, so a wide (up to 128-bit) address bus with e.g. 4GB

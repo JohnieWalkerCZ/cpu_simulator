@@ -81,6 +81,13 @@ inline bool FindSiblingExe(const char *argv0, const std::string &exe_name,
 inline bool LaunchSiblingApp(const char *argv0, const std::string &exe_name,
                              const std::string &config_path,
                              std::string &message) {
+#ifdef __EMSCRIPTEN__
+    (void)argv0;
+    (void)config_path;
+    message = "The browser version cannot start " + exe_name +
+              "; use the desktop build for that.";
+    return false;
+#endif
     std::filesystem::path exe;
 #ifdef _WIN32
     const std::string file_name = exe_name + ".exe";
