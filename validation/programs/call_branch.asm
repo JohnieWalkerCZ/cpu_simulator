@@ -9,5 +9,6 @@ LDI R2, 42
 finish:
 HLT
 increment:
-ADDI R0, 1
+LDI R1, 1
+ADD R0, R1
 RET

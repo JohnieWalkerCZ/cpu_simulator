@@ -37,6 +37,11 @@ use it only to compare runs on the same machine and build.
 
 ## Validation matrix
 
+The Tiny4 case uses `validation/configs/tiny4_b4.json`, a frozen copy of the
+original `tiny4` preset (register `B` starts at 4). The shipped
+`configs/tiny4.json` now starts `B` at 0 because the first-CPU tutorial builds
+on it, and its instruction set (`MOV`, `ADD`, `HLT`) cannot load a constant.
+
 | Case | Configuration | Program property | Expected result |
 | --- | --- | --- | --- |
 | Tiny4 | 4-bit Von Neumann | register addition | `A = 4` |
@@ -44,7 +49,7 @@ use it only to compare runs on the same machine and build.
 | 8-bit Harvard | 8-bit Harvard | same program as 8-bit VN | `R0 = 4`, `FLAGS = 2` |
 | 16-bit RISC | 16-bit Von Neumann | multi-cycle multiplication | `R0 = 42` |
 | CALL/branch/stack | 8-bit Von Neumann | subroutine, return, conditional branch | `R0 = 0`, `R2 = 42`, `SP = 65535` |
-| Declarative MMIO | 8-bit Von Neumann | multiply through memory-mapped device | `R4 = 65` |
+| Declarative MMIO | 8-bit Von Neumann | multiply through memory-mapped device | `R0 = 65` |
 
 The assembly-case expectations are calculated from the programs' operations,
 not read back from the simulator. They are passed to `cpu_validate`; a mismatch
