@@ -93,17 +93,6 @@ if(WIN32 AND TARGET SDL2::SDL2main)
     target_link_libraries(cpu_sim SDL2::SDL2main)
 endif()
 target_link_libraries(cpu_sim cpu_core imgui SDL2::SDL2 ${OPENGL_LIBRARIES} ${CMAKE_DL_LIBS})
-if(EMSCRIPTEN)
-    # cpu_sim.html + .js + .wasm + .data (the configs, mounted at /configs).
-    set_target_properties(cpu_sim PROPERTIES SUFFIX ".html")
-    target_link_options(cpu_sim PRIVATE
-        -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2
-        -sALLOW_MEMORY_GROWTH=1
-        --preload-file ${CMAKE_CURRENT_SOURCE_DIR}/configs@/configs
-        --shell-file ${CMAKE_CURRENT_SOURCE_DIR}/web/shell.html)
-    set_property(TARGET cpu_sim APPEND PROPERTY LINK_DEPENDS
-        ${CMAKE_CURRENT_SOURCE_DIR}/web/shell.html)
-endif()
 
 add_executable(cpu_configurator
     src/configurator_main.cpp
@@ -113,6 +102,23 @@ if(WIN32 AND TARGET SDL2::SDL2main)
     target_link_libraries(cpu_configurator SDL2::SDL2main)
 endif()
 target_link_libraries(cpu_configurator cpu_core imgui SDL2::SDL2 ${OPENGL_LIBRARIES} ${CMAKE_DL_LIBS})
+
+if(EMSCRIPTEN)
+    # <app>.html + .js + .wasm + .data (the configs, mounted at /configs);
+    # web/index.html links both apps.
+    foreach(app cpu_sim cpu_configurator)
+        set_target_properties(${app} PROPERTIES SUFFIX ".html")
+        target_link_options(${app} PRIVATE
+            -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2
+            -sALLOW_MEMORY_GROWTH=1
+            --preload-file ${CMAKE_CURRENT_SOURCE_DIR}/configs@/configs
+            --shell-file ${CMAKE_CURRENT_SOURCE_DIR}/web/shell.html)
+        set_property(TARGET ${app} APPEND PROPERTY LINK_DEPENDS
+            ${CMAKE_CURRENT_SOURCE_DIR}/web/shell.html)
+    endforeach()
+    configure_file(${CMAKE_CURRENT_SOURCE_DIR}/web/index.html
+                   ${CMAKE_CURRENT_BINARY_DIR}/index.html COPYONLY)
+endif()
 
 # Windows: GUI subsystem, so no terminal window appears (SDL2main supplies WinMain).
 if(WIN32)

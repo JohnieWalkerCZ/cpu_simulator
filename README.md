@@ -168,28 +168,33 @@ To compile the project, ensure your development environment has:
    * `test_*`: Verification binaries mapping to each core engine component.
 
 ### Browser Build (WebAssembly)
-`cpu_sim` also builds for the browser with [Emscripten](https://emscripten.org/)
-(no SDL2/OpenGL install needed; Emscripten supplies SDL2 and WebGL2):
+`cpu_sim` and `cpu_configurator` also build for the browser with
+[Emscripten](https://emscripten.org/) (no SDL2/OpenGL install needed;
+Emscripten supplies SDL2 and WebGL2):
 
 ```bash
 emcmake cmake -S . -B build-web -DCMAKE_BUILD_TYPE=Release
-cmake --build build-web --target cpu_sim
+cmake --build build-web --target cpu_sim cpu_configurator
 python3 -m http.server 8000 --directory build-web
 ```
 
-Open `http://localhost:8000/cpu_sim.html`. The shipped `configs/` are built
-into the page; pick one with `?config=16bit` (default `8bit`). The output is
-four static files (`cpu_sim.html`, `.js`, `.wasm`, `.data`) that any static
-web host can serve.
+Open `http://localhost:8000/` for a start page linking both apps. The
+shipped `configs/` are built into each page; `?config=16bit` picks one.
+**Launch Simulator** in the configurator and **Edit in Configurator** in the
+simulator hand the current CPU to the other page (through the browser's
+localStorage, `?config=@shared`), in a new tab or, when pop-ups are blocked,
+in the same tab. In the browser the configurator's **Save**/**Export JSON**
+also download the file and **Upload JSON...** opens one from your computer.
 
-`.github/workflows/pages.yml` builds this on every push to `main` and
-publishes it on GitHub Pages (`https://<owner>.github.io/<repo>/`). It needs a
-one-time switch in the repository: **Settings → Pages → Source: GitHub
-Actions**; until then the deploy step fails and nothing is published.
+The output is static files (`index.html` plus `.html`, `.js`, `.wasm`,
+`.data` per app) that any static web host can serve.
+`.github/workflows/pages.yml` builds them on every push to `main` and
+publishes them on GitHub Pages (`https://<owner>.github.io/<repo>/`). It
+needs a one-time switch in the repository: **Settings → Pages → Source:
+GitHub Actions**; until then the deploy step fails and nothing is published.
 
-In the browser the CPU steps once per rendered frame
-instead of on a worker thread, the window layout is not saved between
-visits, and the configurator cannot be launched from the simulator.
+In the browser the CPU steps once per rendered frame instead of on a worker
+thread, and window layouts and recent files are not kept between visits.
 
 ---
 

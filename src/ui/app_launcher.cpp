@@ -3,8 +3,12 @@
 // LatencyMode::STRICT) stays local to this file.
 #include "app_launcher.hpp"
 
+#include "web_platform.hpp"
+
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
+#include <sstream>
 
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
@@ -77,11 +81,19 @@ bool LaunchSiblingApp(const char *argv0, const std::string &exe_name,
                              const std::string &config_path,
                              std::string &message) {
 #ifdef __EMSCRIPTEN__
+    // Browser: hand the configuration to the other page (exe_name.html).
     (void)argv0;
-    (void)config_path;
-    message = "The browser version cannot start " + exe_name +
-              "; use the desktop build for that.";
-    return false;
+    std::ifstream file(config_path);
+    if (!file) {
+        message = "Cannot read " + config_path + ".";
+        return false;
+    }
+    std::ostringstream json;
+    json << file.rdbuf();
+    WebPlatform::OpenOtherPage(exe_name, json.str(),
+                               std::filesystem::path(config_path).filename().string());
+    message = "Opened " + exe_name + " with " + config_path + ".";
+    return true;
 #endif
     std::filesystem::path exe;
 #ifdef _WIN32
