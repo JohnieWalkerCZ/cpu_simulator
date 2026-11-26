@@ -1,13 +1,5 @@
 build/
 build-web/
 diagrams/*.png
-latex/*.aux
-latex/*.fdb_latexmk
-latex/*.fls
-latex/*.log
-latex/*.out
-latex/*.pdf
-latex/*.toc
-latex/*.xdv
-latex/svg-inkscape/
-latex/graphify-out/
+# Thesis sources are kept outside the repository.
+latex/
