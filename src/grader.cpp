@@ -1,6 +1,7 @@
 // cpu_grade: run every student submission against an assignment's tests and
 // write a points table. See docs/autograder.md for the assignment format.
 #include "core/assembly/assembler.hpp"
+#include "core/assignment_lock.hpp"
 #include "core/cpu.hpp"
 #include "core/wide_int.hpp"
 #include <algorithm>
@@ -156,9 +157,23 @@ int main(int argc, char **argv) {
         std::optional<fs::path> fixed_config;
         if (assignment.contains("config"))
             fixed_config = base / assignment["config"].get<std::string>();
+        // Fixed test program from the teacher (students then hand in a CPU).
+        std::optional<fs::path> fixed_program;
+        if (assignment.contains("program"))
+            fixed_program = base / assignment["program"].get<std::string>();
+        // Template with an assignment_lock: student CPUs may differ from it
+        // only in the parts it marks editable.
+        std::optional<nlohmann::json> lock_template;
+        if (assignment.contains("template"))
+            lock_template = nlohmann::json::parse(
+                read_text_file(base / assignment["template"].get<std::string>()));
+        if (fixed_config && fixed_program)
+            throw std::runtime_error(
+                "Set \"config\" or \"program\", not both: nothing would be left to submit");
 
         std::vector<fs::path> students;
-        if (fs::exists(submissions / program_file)) {
+        const std::string marker = fixed_program ? config_file : program_file;
+        if (fs::exists(submissions / marker)) {
             students.push_back(submissions);
         } else {
             for (const auto &entry : fs::directory_iterator(submissions))
@@ -176,12 +191,24 @@ int main(int argc, char **argv) {
             const std::string name = student.filename().string();
             std::vector<TestResult> results;
             try {
-                Config config = Config::from_file(
-                    (fixed_config ? *fixed_config : student / config_file).string());
+                const fs::path config_path = fixed_config ? *fixed_config : student / config_file;
+                const nlohmann::json config_json =
+                    nlohmann::json::parse(read_text_file(config_path));
+                if (lock_template && !fixed_config) {
+                    const auto changed = AssignmentLock::locked_changes(*lock_template, config_json, 5);
+                    if (!changed.empty()) {
+                        std::string list;
+                        for (const auto &path : changed)
+                            list += (list.empty() ? "" : ", ") + path;
+                        throw std::runtime_error("changed a locked part of the CPU: " + list);
+                    }
+                }
+                Config config = Config::from_json(config_json);
                 if (!config.validate())
                     throw std::runtime_error("invalid CPU configuration: " + config.get_error());
                 Assembler assembler(config);
-                const auto code = assembler.assemble(read_text_file(student / program_file));
+                const auto code = assembler.assemble(
+                    read_text_file(fixed_program ? *fixed_program : student / program_file));
                 for (const auto &test : tests)
                     results.push_back(run_test(config, code, test, max_uops));
             } catch (const std::exception &error) {

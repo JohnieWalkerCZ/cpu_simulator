@@ -16,6 +16,7 @@
 #include "app_launcher.hpp"
 #include "app_settings.hpp"
 #include "config_diagnostics.hpp"
+#include "core/assignment_lock.hpp"
 #include "core/config.hpp"
 #include "duplicate.hpp"
 #include "example_items.hpp"
@@ -257,6 +258,9 @@ inline std::string ResolvePresetPath(const std::string &file) {
 
 struct ConfiguratorState {
     nlohmann::json doc = ConfiguratorDetail::DefaultTemplate();
+    // Assignment mode: the file as opened, when it has an assignment_lock.
+    // Changes outside its editable parts are listed as problems.
+    nlohmann::json lock_baseline;
     std::string path;
     std::string argv0;
     bool dirty = false;
@@ -376,6 +380,7 @@ struct ConfiguratorState {
 
     void LoadTemplate() {
         doc = ConfiguratorDetail::DefaultTemplate();
+        lock_baseline = nullptr;
         path.clear();
         dirty = false;
         ++doc_version;
@@ -401,6 +406,7 @@ struct ConfiguratorState {
             return false;
         }
         doc = parsed;
+        lock_baseline = AssignmentLock::spec(parsed) ? parsed : nlohmann::json();
         path = file_path;
         dirty = false;
         ++doc_version;
@@ -438,6 +444,42 @@ struct ConfiguratorState {
         return true;
     }
 
+    // One problem per changed locked path, pointing at its tab.
+    void AddLockedChangeIssues(std::vector<ConfigDiagnostics::Issue> &issues) const {
+        std::string editable;
+        for (const auto &p : AssignmentLock::editable_paths(lock_baseline))
+            editable += (editable.empty() ? "" : ", ") + p;
+        for (const auto &changed : AssignmentLock::locked_changes(lock_baseline, doc)) {
+            ConfigDiagnostics::Issue issue;
+            issue.where = "Assignment / locked part";
+            issue.problem = "Changed " + changed + ", which the assignment locks.";
+            issue.fix = "Undo this change (Ctrl+Z). Only these parts may change: " +
+                        (editable.empty() ? std::string("none") : editable) + ".";
+            auto index_after = [&](const std::string &prefix) {
+                if (changed.rfind(prefix, 0) != 0)
+                    return -2;
+                try {
+                    return std::stoi(changed.substr(prefix.size()));
+                } catch (...) {
+                    return -1;
+                }
+            };
+            if (int i = index_after("/instruction_set/instructions/"); i != -2)
+                issue.nav_tab = "Instructions", issue.nav_index = i;
+            else if (int i = index_after("/alu/operations/"); i != -2)
+                issue.nav_tab = "ALU", issue.nav_index = i;
+            else if (int i = index_after("/peripherals/"); i != -2)
+                issue.nav_tab = "Peripherals", issue.nav_index = i;
+            else if (changed.rfind("/registers", 0) == 0)
+                issue.nav_tab = "Registers";
+            else if (changed.rfind("/memory", 0) == 0)
+                issue.nav_tab = "Memory";
+            else
+                issue.nav_tab = "System";
+            issues.push_back(issue);
+        }
+    }
+
     // Live validation: the loader (Config::from_json + validate())
     // stays authoritative for the pass/fail verdict that gates Export
     // and Launch, while ConfigDiagnostics::Diagnose() supplies the
@@ -445,8 +487,10 @@ struct ConfiguratorState {
     // instruction. Diagnose() never throws on malformed documents, so
     // it also runs when the loader cannot parse the document at all.
     void RefreshValidation() {
-        const std::vector<ConfigDiagnostics::Issue> issues =
+        std::vector<ConfigDiagnostics::Issue> issues =
             ConfigDiagnostics::Diagnose(doc);
+        if (!lock_baseline.is_null())
+            AddLockedChangeIssues(issues);
         problem_count = static_cast<int>(issues.size());
         problems = issues;
         try {
@@ -3433,6 +3477,18 @@ inline void InsertExampleHook(ConfiguratorState &st, nlohmann::json &obj,
 }
 
 inline void DrawTopBar(ConfiguratorState &st) {
+    if (const nlohmann::json *lock = AssignmentLock::spec(st.lock_baseline)) {
+        std::string editable;
+        for (const auto &p : AssignmentLock::editable_paths(st.lock_baseline))
+            editable += (editable.empty() ? "" : ", ") + p;
+        ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.3f, 1.0f), "ASSIGNMENT MODE");
+        ImGui::SameLine();
+        const std::string note = lock->contains("note") && (*lock)["note"].is_string()
+                                     ? (*lock)["note"].get<std::string>()
+                                     : "";
+        ImGui::TextWrapped("%s Editable: %s", note.c_str(),
+                           editable.empty() ? "nothing" : editable.c_str());
+    }
     ImGui::Text("File:");
     ImGui::SameLine();
     {

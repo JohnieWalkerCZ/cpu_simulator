@@ -43,6 +43,8 @@ assembly error, infinite loop) is in
 | --- | --- |
 | `title`, `description` | Shown in the output; free text. |
 | `config` | CPU every student's program runs on, relative to the assignment file. Leave it out when students design the CPU themselves: then each folder must contain `submission.config`. |
+| `program` | Test program every student CPU runs (students hand in only a CPU). Use either `config` or `program`. |
+| `template` | CPU template with an `assignment_lock`; student CPUs may differ from it only in the editable parts (see below). |
 | `submission.program` | Assembly file name in each student folder (default `solution.asm`). |
 | `submission.config` | CPU file name in each student folder when `config` is not set (default `cpu.json`). |
 | `max_uops` | Simulation steps before a run counts as "did not halt" (default 10000). A test can override it. |
@@ -58,6 +60,40 @@ values are bytes.
 **Pre-fill result cells.** Memory starts at zero, so a test that expects `0`
 in memory passes even if the program never stores anything. Write a different
 value there first (the example writes 255), as with `0x2000` above.
+
+## Assignment mode: students edit part of a CPU
+
+To have students implement one instruction (or ALU operation) of a given CPU,
+give them a CPU template with an `assignment_lock`, and in the assignment set
+`template` (the same file) and `program` (your test program) instead of
+`config`. Each student hands in the edited CPU as `submission.config`.
+
+```json
+"assignment_lock": {
+  "note": "Implement MUL dest, src. Change only the MUL microcode and the MUL_OP expression.",
+  "editable_instructions": ["MUL/microcode"],
+  "editable_alu_operations": ["MUL_OP/expression"],
+  "editable": ["/memory/segments/1"]
+}
+```
+
+`editable_instructions` and `editable_alu_operations` take a name, optionally
+followed by a sub-path (`MUL` allows the whole instruction, `MUL/microcode`
+only its microcode). `editable` takes raw JSON pointers. Everything else,
+including the lock itself, must stay as in the template; otherwise all tests
+fail with the changed path, e.g. `changed a locked part of the CPU:
+/alu/operations/0/latency`. Names resolve to positions in the template, so
+students must not reorder or add instructions unless a pointer allows it
+(`"editable": ["/instruction_set/instructions"]`).
+
+When a student opens the template in `cpu_configurator`, an **ASSIGNMENT
+MODE** banner shows the note and the editable parts, and every change to a
+locked part appears in the Problems tab. The configurator compares against
+the file as it was opened, so the autograder's check against your template
+is the one that counts.
+
+Example: [`examples/autograder/mul_instruction`](../examples/autograder/mul_instruction/assignment.json)
+(correct, wrong expression, and a submission that also changed `ADD_OP`).
 
 ## Output
 
