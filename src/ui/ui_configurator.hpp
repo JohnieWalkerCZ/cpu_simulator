@@ -26,6 +26,7 @@
 #include "register_layout.hpp"
 #include "ui_common.hpp"
 #include "undo_history.hpp"
+#include "web_platform.hpp"
 #include <algorithm>
 #include <cctype>
 #include <fstream>
@@ -3476,6 +3477,17 @@ inline void InsertExampleHook(ConfiguratorState &st, nlohmann::json &obj,
     PushUndoSnapshot(st);
 }
 
+// Browser: a saved file lives only in the page's memory, so also offer it
+// as a download. Desktop: nothing to do.
+inline void OfferDownload(ConfiguratorState &st) {
+#ifdef __EMSCRIPTEN__
+    WebPlatform::Download(st.path);
+    st.action_msg += " Downloading it.";
+#else
+    (void)st;
+#endif
+}
+
 inline void DrawTopBar(ConfiguratorState &st) {
     if (const nlohmann::json *lock = AssignmentLock::spec(st.lock_baseline)) {
         std::string editable;
@@ -3504,16 +3516,25 @@ inline void DrawTopBar(ConfiguratorState &st) {
     if (ImGui::Button("Save")) {
         if (st.path.empty())
             st.action_msg = "No file path set. Type a path above first.";
-        else
-            st.SaveToFile(st.path);
+        else if (st.SaveToFile(st.path))
+            OfferDownload(st);
     }
     ImGui::SameLine();
     if (ImGui::Button("Save As")) {
         if (st.path.empty())
             st.action_msg = "No file path set. Type a path above first.";
-        else
-            st.SaveToFile(st.path);
+        else if (st.SaveToFile(st.path))
+            OfferDownload(st);
     }
+#ifdef __EMSCRIPTEN__
+    // Browser: open a .json from the user's computer (Open reads only the
+    // page's in-memory files: the presets and what was saved here).
+    ImGui::SameLine();
+    if (ImGui::Button("Upload JSON..."))
+        WebPlatform::StartUpload();
+    if (const std::string uploaded = WebPlatform::TakeUpload(); !uploaded.empty())
+        RequestLoad(st, uploaded);
+#endif
     ImGui::SameLine();
     ImGui::BeginDisabled(!st.history.canUndo());
     if (ImGui::Button("Undo (Ctrl+Z)")) {
@@ -3569,6 +3590,7 @@ inline void DrawTopBar(ConfiguratorState &st) {
                 "Cannot export: no file path set. Type a path above first.";
         } else if (st.SaveToFile(st.path)) {
             st.action_msg = "Exported JSON to " + st.path + ".";
+            OfferDownload(st);
         }
     }
     ImGui::SameLine();

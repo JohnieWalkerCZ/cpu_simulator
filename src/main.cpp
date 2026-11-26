@@ -7,6 +7,7 @@
 #include "ui/ui_memory.hpp"
 #include "ui/ui_peripherals.hpp"
 #include "ui/ui_stack_frame_explorer.hpp"
+#include "ui/web_platform.hpp"
 #include <SDL.h>
 #include <cctype>
 #include <filesystem>
@@ -17,17 +18,6 @@
 #ifdef __EMSCRIPTEN__
 #include <SDL_opengles2.h>
 #include <emscripten.h>
-
-// Browser build: configs are preloaded under /configs; ?config=16bit in
-// the page URL picks one (letters, digits, '_' and '-' only).
-static std::string WebConfigPath() {
-    std::string name = emscripten_run_script_string(
-        "new URLSearchParams(location.search).get('config') || '8bit'");
-    for (char c : name)
-        if (!std::isalnum(static_cast<unsigned char>(c)) && c != '_' && c != '-')
-            return "/configs/8bit.json";
-    return "/configs/" + name + ".json";
-}
 #else
 #include <SDL_opengl.h>
 #endif
@@ -62,7 +52,9 @@ static void BuildDefaultLayout(ImGuiID dockspace, ImVec2 size) {
 
 int main(int argc, char **argv) {
 #ifdef __EMSCRIPTEN__
-    const std::string config_path = argc >= 2 ? argv[1] : WebConfigPath();
+    // ?config=16bit or ?config=@shared (from the configurator page).
+    const std::string config_path =
+        argc >= 2 ? argv[1] : WebPlatform::StartupConfigPath("/configs/8bit.json");
 #else
     if (argc < 2) {
         std::cout << "Usage: cpu_sim <config.json>\n";
@@ -88,18 +80,7 @@ int main(int argc, char **argv) {
 
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_TIMER) != 0)
         return -1;
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, 0);
-#ifdef __EMSCRIPTEN__
-    // WebGL2 = OpenGL ES 3.0.
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
-    const char *glsl_version = "#version 300 es";
-#else
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK,
-                        SDL_GL_CONTEXT_PROFILE_CORE);
-    const char *glsl_version = "#version 130";
-#endif
+    const char *glsl_version = WebPlatform::SetGLAttributes();
     SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
     SDL_Window *window = SDL_CreateWindow(
         "Modular CPU Sandbox", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
@@ -143,13 +124,7 @@ int main(int argc, char **argv) {
     const char *argv0 = argc > 0 ? argv[0] : "";
     std::function<void()> frame = [&]() {
 #ifdef __EMSCRIPTEN__
-        // Follow the browser window size (the page gives the canvas all of it).
-        const int width = EM_ASM_INT({ return window.innerWidth; });
-        const int height = EM_ASM_INT({ return window.innerHeight; });
-        int current_w = 0, current_h = 0;
-        SDL_GetWindowSize(window, &current_w, &current_h);
-        if (width != current_w || height != current_h)
-            SDL_SetWindowSize(window, width, height);
+        WebPlatform::FollowBrowserWindowSize(window);
 #endif
         SDL_Event event;
         while (SDL_PollEvent(&event)) {
