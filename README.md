@@ -180,7 +180,14 @@ python3 -m http.server 8000 --directory build-web
 Open `http://localhost:8000/cpu_sim.html`. The shipped `configs/` are built
 into the page; pick one with `?config=16bit` (default `8bit`). The output is
 four static files (`cpu_sim.html`, `.js`, `.wasm`, `.data`) that any static
-web host can serve. In the browser the CPU steps once per rendered frame
+web host can serve.
+
+`.github/workflows/pages.yml` builds this on every push to `main` and
+publishes it on GitHub Pages (`https://<owner>.github.io/<repo>/`). It needs a
+one-time switch in the repository: **Settings → Pages → Source: GitHub
+Actions**; until then the deploy step fails and nothing is published.
+
+In the browser the CPU steps once per rendered frame
 instead of on a worker thread, the window layout is not saved between
 visits, and the configurator cannot be launched from the simulator.
 
