@@ -261,6 +261,36 @@ add_test(NAME validation_declarative_mmio
             ${CMAKE_CURRENT_SOURCE_DIR}/validation/programs/mmio_multiply.asm
             --expect R0=65)
 
+# Trace comparison: the same program on Von Neumann and Harvard must give the
+# same instruction-level trace; a different program must be reported.
+set(TRACE_DIR ${CMAKE_CURRENT_BINARY_DIR}/trace-compare)
+file(MAKE_DIRECTORY ${TRACE_DIR})
+add_test(NAME trace_8bit_von_neumann
+    COMMAND cpu_validate ${CMAKE_CURRENT_SOURCE_DIR}/configs/8bit.json
+            ${CMAKE_CURRENT_SOURCE_DIR}/validation/programs/8bit_arithmetic.asm
+            --result ${TRACE_DIR}/vn-result.json --trace ${TRACE_DIR}/vn.json)
+add_test(NAME trace_8bit_harvard
+    COMMAND cpu_validate ${CMAKE_CURRENT_SOURCE_DIR}/configs/8bit_harvard.json
+            ${CMAKE_CURRENT_SOURCE_DIR}/validation/programs/8bit_arithmetic.asm
+            --result ${TRACE_DIR}/harvard-result.json --trace ${TRACE_DIR}/harvard.json)
+add_test(NAME trace_8bit_call_branch
+    COMMAND cpu_validate ${CMAKE_CURRENT_SOURCE_DIR}/configs/8bit.json
+            ${CMAKE_CURRENT_SOURCE_DIR}/validation/programs/call_branch.asm
+            --result ${TRACE_DIR}/call-result.json --trace ${TRACE_DIR}/call.json)
+set_tests_properties(trace_8bit_von_neumann trace_8bit_harvard trace_8bit_call_branch
+    PROPERTIES FIXTURES_SETUP traces)
+add_test(NAME compare_von_neumann_harvard
+    COMMAND cpu_validate --compare ${TRACE_DIR}/vn.json ${TRACE_DIR}/harvard.json
+            --instructions)
+add_test(NAME compare_detects_different_program
+    COMMAND cpu_validate --compare ${TRACE_DIR}/vn.json ${TRACE_DIR}/call.json
+            --instructions)
+set_tests_properties(compare_von_neumann_harvard compare_detects_different_program
+    PROPERTIES FIXTURES_REQUIRED traces)
+# Match the report, not just a non-zero exit: a missing trace file must not pass.
+set_tests_properties(compare_detects_different_program PROPERTIES
+    PASS_REGULAR_EXPRESSION "\"match\": false")
+
 # 8. Debug Features Test
 add_executable(test_debug_features
     tests/test_debug_features.cpp

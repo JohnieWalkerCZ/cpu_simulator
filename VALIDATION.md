@@ -35,6 +35,29 @@ REGISTER=VALUE` assertion holds. `--trace FILE` records deterministic state
 after each step. `--repetitions N` provides a host-dependent throughput sample;
 use it only to compare runs on the same machine and build.
 
+The JSON result also contains execution statistics: cycles, instructions,
+CPI, micro-operations, per-instruction counts, fetched memory units, data
+reads and writes, and cache/TLB counters (`stats` and `memory` objects).
+
+### Comparing traces
+
+```bash
+./build/cpu_validate --compare a.json b.json                 # every step
+./build/cpu_validate --compare a.json b.json --instructions  # instruction boundaries
+```
+
+Each trace entry includes all register values. `--compare` exits 0 and prints
+`"match": true` when the traces are equal; otherwise it exits 1 and reports
+the first differing entry and field names, with each differing register named
+(for example `registers.R1`). `--instructions` keeps only the state after each
+completed instruction and the final step, and compares only the PC, the
+instruction and the registers, so two CPUs with different micro-timing (for
+example different latency modes) match when their programs produce the same
+architectural state. A typical use is comparing a student's CPU or program
+against a reference trace. CTest checks that the 8-bit Von Neumann and
+Harvard traces of the same program match and that a different program is
+reported.
+
 ## Validation matrix
 
 The Tiny4 case uses `validation/configs/tiny4_b4.json`, a frozen copy of the
