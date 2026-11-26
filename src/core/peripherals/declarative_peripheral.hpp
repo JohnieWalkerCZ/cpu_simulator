@@ -2,6 +2,7 @@
 #include "../config.hpp"
 #include "../wide_int.hpp"
 #include <cstdint>
+#include <deque>
 #include <functional>
 #include <nlohmann/json.hpp>
 #include <string>
@@ -18,6 +19,8 @@ class DeclarativePeripheral {
     struct Snapshot {
         std::unordered_map<std::string, word_t> registers;
         std::unordered_map<std::string, word_t> internal_vars;
+        std::deque<char> rx_fifo;
+        std::deque<char> tx_fifo;
     };
 
     DeclarativePeripheral(CPU &cpu, const PeripheralDef &def);
@@ -43,10 +46,14 @@ class DeclarativePeripheral {
 
     word_t get_start_address() const { return def_.address_start; }
     word_t get_end_address() const { return def_.address_end; }
-    Snapshot capture_snapshot() const { return {registers_, internal_vars_}; }
+    Snapshot capture_snapshot() const {
+        return {registers_, internal_vars_, rx_fifo_, tx_fifo_};
+    }
     void restore_snapshot(const Snapshot &snapshot) {
         registers_ = snapshot.registers;
         internal_vars_ = snapshot.internal_vars;
+        rx_fifo_ = snapshot.rx_fifo;
+        tx_fifo_ = snapshot.tx_fifo;
     }
 
   private:
@@ -57,6 +64,10 @@ class DeclarativePeripheral {
     std::unordered_map<std::string, word_t> internal_vars_;
     std::function<void(char)> host_print_;
     std::function<char()> host_pop_;
+    std::deque<char> rx_fifo_;
+    std::deque<char> tx_fifo_;
+    size_t rx_fifo_size_ = 0;
+    size_t tx_fifo_size_ = 0;
 
     void execute_ast(const nlohmann::json &ast, word_t context_value);
     word_t get_var(const std::string &name, word_t ctx);

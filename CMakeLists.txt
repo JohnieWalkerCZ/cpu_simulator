@@ -250,3 +250,11 @@ add_test(NAME validation_declarative_mmio
     COMMAND cpu_validate ${CMAKE_CURRENT_SOURCE_DIR}/configs/8bit.json
             ${CMAKE_CURRENT_SOURCE_DIR}/validation/programs/mmio_multiply.asm
             --expect R0=65)
+
+# 8. Debug Features Test
+add_executable(test_debug_features
+    tests/test_debug_features.cpp
+)
+target_link_libraries(test_debug_features PRIVATE cpu_core)
+add_test(NAME test_debug_features COMMAND test_debug_features)
+set_tests_properties(test_debug_features PROPERTIES WORKING_DIRECTORY "${TEST_WORKING_DIR}")

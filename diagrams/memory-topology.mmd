@@ -1,0 +1,20 @@
+flowchart TB
+    C[Konfigurace paměti] --> V{Zvolený model}
+    V -->|Von Neumann| U[Sjednocená paměť]
+    U --> UR[ROM<br/>R + X]
+    U --> UW[RAM<br/>R + W]
+    U --> US[STACK<br/>R + W]
+    U --> UM[MMIO<br/>R + W]
+    V -->|Harvard| H[Oddělené prostory]
+    H --> I[Instrukční paměť<br/>FETCH / X]
+    H --> D[Datová paměť<br/>R / W]
+    D --> HD[MMIO periferie]
+
+    classDef config fill:#eceff1,stroke:#37474f,stroke-width:2px;
+    classDef decision fill:#fff3e0,stroke:#e65100,stroke-width:2px;
+    classDef memory fill:#e8f5e9,stroke:#2e7d32,stroke-width:2px;
+    classDef io fill:#f3e5f5,stroke:#4a148c,stroke-width:2px;
+    class C config;
+    class V decision;
+    class U,H,UR,UW,US,I,D memory;
+    class UM,HD io;

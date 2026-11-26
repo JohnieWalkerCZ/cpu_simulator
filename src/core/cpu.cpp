@@ -1,6 +1,8 @@
 #include "cpu.hpp"
 #include "execution/executor.hpp"
 #include <cstdint>
+#include <fstream>
+#include <nlohmann/json.hpp>
 #include <vector>
 
 CPU::CPU(Config &cfg)
@@ -54,6 +56,9 @@ void CPU::run(int max_cycles) {
         step();
         count++;
     }
+    if (executor_.is_halted() && cfg_.export_config.enabled)
+        executor_.export_diagnostics(cfg_.export_config.path,
+                                     cfg_.export_config.format);
 }
 
 void CPU::reset() {

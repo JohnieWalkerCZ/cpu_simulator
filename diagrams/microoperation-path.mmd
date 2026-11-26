@@ -1,0 +1,24 @@
+flowchart LR
+    U[Microoperace] --> S{Typ akce}
+    S --> C[copy<br/>zdroj → cíl]
+    S --> A[alu<br/>a, b, c → výsledek]
+    S --> M[mem_read / mem_write<br/>adresa + ochrana]
+    S --> B[branch<br/>podmínka → PC]
+    S --> IO[port / coproc<br/>I/O operace]
+    C --> W[Zápis do registru nebo paměti]
+    A --> F[FLAGS + výsledek]
+    M --> R[Paměť nebo MMIO callback]
+    B --> W
+    IO --> W
+    F --> W
+    R --> W
+    W --> N[Další mikrooperace]
+
+    classDef entry fill:#eceff1,stroke:#37474f,stroke-width:2px;
+    classDef action fill:#fff3e0,stroke:#e65100,stroke-width:2px;
+    classDef result fill:#e1f5fe,stroke:#01579b,stroke-width:2px;
+    classDef finish fill:#e8f5e9,stroke:#2e7d32,stroke-width:2px;
+    class U entry;
+    class S,C,A,M,B,IO action;
+    class W,F,R result;
+    class N finish;
