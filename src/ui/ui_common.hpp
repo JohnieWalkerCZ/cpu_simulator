@@ -1,5 +1,6 @@
 #pragma once
 #include "core/cpu.hpp"
+#include "core/history.hpp"
 #include "imgui.h"
 #include <SDL.h>
 #include <atomic>
@@ -76,13 +77,6 @@ struct BusHighlighter {
     }
 };
 
-struct CPUSnapshot {
-    std::vector<word_t> physical_registers;
-    Memory::Snapshot mem_snapshot;
-    Executor::ExecutorSnapshot executor_state;
-    std::vector<DeclarativePeripheral::Snapshot> peripheral_snapshots;
-};
-
 struct StackFrameState {
     bool initialized = false;
     word_t last_sp = 0;
@@ -108,7 +102,7 @@ struct GUIState {
     float zoom = 1.0f;
     ImVec2 pan = ImVec2(0.0f, 0.0f);
 
-    std::deque<CPUSnapshot> history;
+    ExecutionHistory history; // timeline for STEP BACK and the slider
     std::unordered_set<word_t, WordHash> breakpoints;
     std::unordered_set<word_t, WordHash> read_watchpoints;
     std::unordered_set<word_t, WordHash> write_watchpoints;
@@ -809,19 +803,7 @@ inline int GetRegisterGridWidth(const RegisterDef &def,
     return def.width;
 }
 
-inline void CaptureSnapshot(CPU &cpu, GUIState &gui) {
-    CPUSnapshot snap;
-    snap.physical_registers = cpu.get_registers().get_physical_registers();
-    snap.mem_snapshot = cpu.get_memory().capture_snapshot();
-    snap.executor_state = cpu.get_executor().take_snapshot();
-    for (const auto &peripheral : cpu.get_peripherals())
-        snap.peripheral_snapshots.push_back(peripheral.capture_snapshot());
-
-    gui.history.push_back(snap);
-    if (gui.history.size() > 1000) {
-        gui.history.pop_front();
-    }
-}
+inline void CaptureSnapshot(CPU &cpu, GUIState &gui) { gui.history.record(cpu); }
 
 // Runs on a dedicated background thread so that high clock_speed settings
 // can step the CPU as fast as requested without starving the SDL/ImGui

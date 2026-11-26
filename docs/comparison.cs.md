@@ -26,7 +26,7 @@ Podle dostupných zdrojů je CPU Sim Java aplikace (GPLv3+), ve které lze vytvo
 | Řadič | Mikrokód s mikrooperacemi, čtyři režimy latence (dynamic, strict, bottleneck, additive), vektorová přerušení |
 | Periferie | MMIO zařízení definovaná v JSON (stav, registry, AST hooky na čtení, zápis a takt), UART, časovač, koprocesor |
 | Assembler | Víceprůchodový, štítky, `.equ`, `.db`, `.dw`, `.ascii`, `.string`; instrukce podle definice v JSON |
-| Vizualizace | Okna Control Tower, Register File, Memory Explorer, mikrokrokování (STEP UOP, STEP BACK), schéma systému, průzkumník rámců zásobníku |
+| Vizualizace | Okna Control Tower, Register File, Memory Explorer, mikrokrokování (STEP UOP, STEP BACK), časová osa s návratem na libovolný z posledních 1000 stavů a zpět, schéma systému, průzkumník rámců zásobníku |
 | Ověření | 16 testů jádra a konfigurátoru, test tutoriálu, CI na třech platformách |
 | Licence a distribuce | Zdrojový kód, release z CI (nutný překladač podporující C++26 při vlastním překladu) |
 

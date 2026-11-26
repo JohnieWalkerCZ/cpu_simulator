@@ -37,6 +37,17 @@ class CPU {
     }
     void trigger_interrupt(int interrupt_id);
 
+    // Full machine state (registers, memory, executor, peripherals) for
+    // stepping back and the execution timeline.
+    struct Snapshot {
+        std::vector<word_t> registers;
+        Memory::Snapshot memory;
+        Executor::ExecutorSnapshot executor;
+        std::vector<DeclarativePeripheral::Snapshot> peripherals;
+    };
+    Snapshot take_snapshot() const;
+    void restore_snapshot(const Snapshot &snapshot);
+
   private:
     Config &cfg_;
     RegisterFile regs_;

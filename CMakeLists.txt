@@ -341,3 +341,10 @@ add_test(NAME grade_multiply_example
             ${CMAKE_CURRENT_SOURCE_DIR}/examples/autograder/multiply/submissions)
 set_tests_properties(grade_multiply_example PROPERTIES PASS_REGULAR_EXPRESSION
     "alice: 6 / 6\n  bob: 4 / 6\n.*  carol: 0 / 6\n.*  dave: 0 / 6\n.*  erin: 0 / 6\n")
+
+add_executable(test_history
+    tests/test_history.cpp
+)
+target_link_libraries(test_history PRIVATE cpu_core)
+add_test(NAME test_history COMMAND test_history)
+set_tests_properties(test_history PROPERTIES WORKING_DIRECTORY "${TEST_WORKING_DIR}")
