@@ -256,6 +256,13 @@ add_executable(test_tour_progress
 target_link_libraries(test_tour_progress PRIVATE cpu_core)
 add_test(NAME test_tour_progress COMMAND test_tour_progress)
 
+add_executable(test_app_launcher
+    tests/test_app_launcher.cpp
+    src/ui/app_launcher.cpp
+)
+target_link_libraries(test_app_launcher PRIVATE cpu_core SDL2::SDL2)
+add_test(NAME test_app_launcher COMMAND test_app_launcher)
+
 add_executable(test_duplicate
     tests/test_duplicate.cpp
 )

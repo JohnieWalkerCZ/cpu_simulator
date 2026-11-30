@@ -1,6 +1,7 @@
 #include "imgui_impl_opengl3.h"
 #include "imgui_impl_sdl2.h"
 #include "imgui_internal.h" // DockBuilder for the first-run layout
+#include "ui/app_launcher.hpp"
 #include "ui/font_czech.hpp"
 #include "ui/tour_steps.hpp"
 #include "ui/ui_common.hpp"
@@ -41,6 +42,11 @@ int main(int argc, char **argv) {
         if (state.settings.ui_scale > 2.0)
             state.settings.ui_scale = 2.0;
     }
+#ifdef __EMSCRIPTEN__
+    WebPlatform::NameThisWindow("cpu_configurator");
+#else
+    AppLauncher::RegisterInstance("cpu_configurator");
+#endif
     std::string start_file = argc >= 2 ? argv[1] : "";
 #ifdef __EMSCRIPTEN__
     // ?config=8bit or ?config=@shared (from the simulator page).
@@ -121,6 +127,13 @@ int main(int argc, char **argv) {
             need_default_layout = false;
         }
         UI_Configurator(state);
+#ifdef __EMSCRIPTEN__
+        static bool reported_dirty = false;
+        if (state.dirty != reported_dirty) {
+            reported_dirty = state.dirty;
+            WebPlatform::SetUnsavedChanges(reported_dirty);
+        }
+#endif
         Tour::Draw();
         if (state.quit_confirmed)
             done = true;

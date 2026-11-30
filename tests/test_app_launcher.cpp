@@ -1,0 +1,79 @@
+// Single-instance helper (src/ui/app_launcher.cpp): TerminatePrevious ends the
+// recorded process only when it really is the named executable. POSIX only;
+// the Windows variant is exercised by the CI build.
+#include "ui/app_launcher.hpp"
+#include <chrono>
+#include <csignal>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <thread>
+
+#ifndef _WIN32
+#include <spawn.h>
+#include <sys/wait.h>
+#include <unistd.h>
+extern char **environ;
+
+static int failures = 0;
+#define CHECK(cond)                                                            \
+    do {                                                                       \
+        if (!(cond)) {                                                         \
+            std::cerr << "FAILED: " #cond " (line " << __LINE__ << ")\n";      \
+            ++failures;                                                        \
+        }                                                                      \
+    } while (0)
+
+static pid_t StartSleep() {
+    char arg0[] = "sleep", arg1[] = "30";
+    char *args[] = {arg0, arg1, nullptr};
+    pid_t pid = 0;
+    posix_spawnp(&pid, "sleep", nullptr, nullptr, args, environ);
+    return pid;
+}
+
+static bool ExitedSoon(pid_t pid) {
+    for (int i = 0; i < 50; ++i) {
+        int status = 0;
+        if (waitpid(pid, &status, WNOHANG) == pid)
+            return true;
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+    return false;
+}
+
+int main() {
+    const auto dir = std::filesystem::temp_directory_path() / "cpu_sandbox_launcher_test";
+    std::filesystem::create_directories(dir);
+
+    // No pid file: nothing to end.
+    CHECK(!AppLauncher::TerminatePrevious("sleep", dir));
+
+    // A pid file whose process has another name is stale: it must survive.
+    pid_t victim = StartSleep();
+    std::ofstream(dir / "not_sleep.pid") << victim << '\n';
+    CHECK(!AppLauncher::TerminatePrevious("not_sleep", dir));
+    int status = 0;
+    CHECK(waitpid(victim, &status, WNOHANG) == 0); // still running
+
+    // Matching name: ended.
+    std::ofstream(dir / "sleep.pid") << victim << '\n';
+    CHECK(AppLauncher::TerminatePrevious("sleep", dir));
+    CHECK(ExitedSoon(victim));
+
+    // Our own pid is never ended.
+    std::ofstream(dir / "self.pid") << getpid() << '\n';
+    CHECK(!AppLauncher::TerminatePrevious("self", dir));
+
+    // Garbage content.
+    std::ofstream(dir / "junk.pid") << "hello\n";
+    CHECK(!AppLauncher::TerminatePrevious("junk", dir));
+
+    std::filesystem::remove_all(dir);
+    if (failures == 0)
+        std::cout << "test_app_launcher: OK\n";
+    return failures == 0 ? 0 : 1;
+}
+#else
+int main() { return 0; }
+#endif

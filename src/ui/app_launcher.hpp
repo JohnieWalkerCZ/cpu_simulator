@@ -7,6 +7,7 @@
 // app is started detached in the background; the caller keeps running.
 // A missing sibling is reported as a message instead of failing silently.
 
+#include <filesystem>
 #include <string>
 
 namespace AppLauncher {
@@ -16,5 +17,15 @@ namespace AppLauncher {
 // cannot be found or the process fails to start.
 bool LaunchSiblingApp(const char *argv0, const std::string &exe_name,
                       const std::string &config_path, std::string &message);
+
+// One simulator window and one configurator window: each app records its
+// process id in `<InstanceDir()>/<exe_name>.pid` (removed again at exit), and
+// LaunchSiblingApp first ends the previous instance of the app it is about to
+// start. A pid is only acted on when the process behind it is really that
+// executable, so a stale file never ends an unrelated process.
+std::filesystem::path InstanceDir();
+void RegisterInstance(const std::string &exe_name);
+// Ends the instance recorded for `exe_name` in `dir`; true if one was ended.
+bool TerminatePrevious(const std::string &exe_name, const std::filesystem::path &dir);
 
 } // namespace AppLauncher

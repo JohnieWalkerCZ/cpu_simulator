@@ -96,19 +96,40 @@ inline void FollowBrowserWindowSize(SDL_Window *window) {
         SDL_SetWindowSize(window, width, height);
 }
 
-// Store a configuration for the other page and open it (new tab; the same
-// tab when the browser blocks the pop-up).
+// Name this browser tab, so the other page can reuse it instead of opening a
+// new one every time ("cpu_sandbox_cpu_sim" / "cpu_sandbox_cpu_configurator").
+inline void NameThisWindow(const std::string &page) {
+    EM_ASM({ window.name = 'cpu_sandbox_' + UTF8ToString($0); }, page.c_str());
+}
+
+// Store a configuration for the other page and show it there: the tab already
+// showing that page is reused (it reloads with the new configuration), so
+// there is one simulator tab and one configurator tab, not a new one per
+// launch. A new tab is opened when none exists (or the same tab when the
+// browser blocks pop-ups).
 inline void OpenOtherPage(const std::string &page, const std::string &json,
                           const std::string &file_name) {
     EM_ASM(
         {
             localStorage.setItem('cpu_sandbox_config', UTF8ToString($0));
             localStorage.setItem('cpu_sandbox_config_name', UTF8ToString($1));
-            const url = UTF8ToString($2) + '.html?config=@shared';
-            if (!window.open(url, '_blank'))
+            const page = UTF8ToString($2);
+            const url = page + '.html?config=@shared';
+            const target = window.open(url, 'cpu_sandbox_' + page);
+            if (!target)
                 location.href = url;
+            else
+                target.focus();
         },
         json.c_str(), file_name.c_str(), page.c_str());
+}
+
+// Ask the browser to confirm before this tab is closed or replaced while the
+// document has unsaved changes (the other app reloading this tab counts).
+inline void SetUnsavedChanges(bool dirty) {
+    EM_ASM({
+        window.onbeforeunload = $0 ? (e) => { e.preventDefault(); e.returnValue = ''; } : null;
+    }, dirty ? 1 : 0);
 }
 
 // Offer a file from the in-memory file system as a browser download.
