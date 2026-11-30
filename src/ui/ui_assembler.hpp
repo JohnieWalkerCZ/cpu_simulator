@@ -25,6 +25,8 @@ inline void UI_Assembler(CPU &cpu, GUIState &gui, PeripheralsState &p_state) {
                     assembler.assemble(std::string(gui.asm_source), 0);
                 cpu.load_program(machine_code, 0);
                 cpu.reset();
+                // Old states hold the previous program's memory.
+                gui.history.clear();
                 gui.stack_frames = StackFrameState();
                 ResetPeripheralsState(cpu.get_config(), p_state);
 

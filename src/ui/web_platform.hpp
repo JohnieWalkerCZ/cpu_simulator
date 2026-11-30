@@ -1,0 +1,141 @@
+#pragma once
+// Browser (Emscripten) glue shared by cpu_sim and cpu_configurator.
+// Everything here is a no-op or the desktop default outside the browser.
+//
+// Handing a CPU between the two pages: the page that launches the other
+// stores the configuration JSON in localStorage ("cpu_sandbox_config") and
+// opens the other page with ?config=@shared; that page writes it to its
+// in-memory file system and loads it like any other file.
+
+#include <SDL.h>
+#include <cctype>
+#include <string>
+
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#include <filesystem>
+#include <fstream>
+#endif
+
+namespace WebPlatform {
+
+// GL context attributes; returns the matching GLSL version for ImGui.
+inline const char *SetGLAttributes() {
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, 0);
+#ifdef __EMSCRIPTEN__
+    // WebGL2 = OpenGL ES 3.0.
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
+    return "#version 300 es";
+#else
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
+    return "#version 130";
+#endif
+}
+
+#ifdef __EMSCRIPTEN__
+inline std::string RunScript(const char *script) {
+    return emscripten_run_script_string(script);
+}
+
+// Configuration named by the page URL: ?config=16bit -> /configs/16bit.json,
+// ?config=@shared -> the JSON the other page left in localStorage.
+// Returns `fallback` when the URL names none (or an unusable name).
+inline std::string StartupConfigPath(const std::string &fallback) {
+    const std::string name =
+        RunScript("new URLSearchParams(location.search).get('config') || ''");
+    if (name == "@shared") {
+        const std::string json = RunScript(
+            "localStorage.getItem('cpu_sandbox_config') || ''");
+        std::string file = RunScript(
+            "localStorage.getItem('cpu_sandbox_config_name') || 'shared.json'");
+        for (char &c : file)
+            if (!std::isalnum(static_cast<unsigned char>(c)) && c != '_' && c != '-' &&
+                c != '.')
+                c = '_';
+        if (json.empty())
+            return fallback;
+        std::filesystem::create_directories("/shared");
+        const std::string path = "/shared/" + file;
+        std::ofstream(path) << json;
+        return path;
+    }
+    if (name.empty())
+        return fallback;
+    for (char c : name)
+        if (!std::isalnum(static_cast<unsigned char>(c)) && c != '_' && c != '-')
+            return fallback;
+    return "/configs/" + name + ".json";
+}
+
+// Keep the SDL window (and canvas) the size of the browser window.
+inline void FollowBrowserWindowSize(SDL_Window *window) {
+    const int width = EM_ASM_INT({ return window.innerWidth; });
+    const int height = EM_ASM_INT({ return window.innerHeight; });
+    int current_w = 0, current_h = 0;
+    SDL_GetWindowSize(window, &current_w, &current_h);
+    if (width != current_w || height != current_h)
+        SDL_SetWindowSize(window, width, height);
+}
+
+// Store a configuration for the other page and open it (new tab; the same
+// tab when the browser blocks the pop-up).
+inline void OpenOtherPage(const std::string &page, const std::string &json,
+                          const std::string &file_name) {
+    EM_ASM(
+        {
+            localStorage.setItem('cpu_sandbox_config', UTF8ToString($0));
+            localStorage.setItem('cpu_sandbox_config_name', UTF8ToString($1));
+            const url = UTF8ToString($2) + '.html?config=@shared';
+            if (!window.open(url, '_blank'))
+                location.href = url;
+        },
+        json.c_str(), file_name.c_str(), page.c_str());
+}
+
+// Offer a file from the in-memory file system as a browser download.
+inline void Download(const std::string &path) {
+    EM_ASM(
+        {
+            const path = UTF8ToString($0);
+            const data = FS.readFile(path);
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(new Blob([data], {type : 'application/json'}));
+            link.download = path.split('/').pop();
+            document.body.appendChild(link);
+            link.click();
+            setTimeout(() => { URL.revokeObjectURL(link.href); link.remove(); }, 1000);
+        },
+        path.c_str());
+}
+
+// Let the user pick a .json file; it lands in /uploads and its path is
+// returned by TakeUpload() on a later frame (file reading is asynchronous).
+inline void StartUpload() {
+    EM_ASM({
+        const input = document.createElement('input');
+        input.type = 'file';
+        input.accept = '.json,application/json';
+        input.onchange = () => {
+            const file = input.files[0];
+            if (!file)
+                return;
+            file.text().then(text => {
+                try { FS.mkdir('/uploads'); } catch (e) {}
+                const name = file.name.replace(/[^A-Za-z0-9_.-]/g, '_');
+                FS.writeFile('/uploads/' + name, text);
+                Module.cpuSandboxUpload = '/uploads/' + name;
+            });
+        };
+        input.click();
+    });
+}
+
+inline std::string TakeUpload() {
+    return RunScript("(() => { const p = Module.cpuSandboxUpload || ''; "
+                     "Module.cpuSandboxUpload = ''; return p; })()");
+}
+#endif
+
+} // namespace WebPlatform

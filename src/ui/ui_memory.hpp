@@ -4,6 +4,29 @@
 inline void UI_MemoryView(CPU &cpu, GUIState &gui) {
     ImGui::Begin("Memory Explorer");
     ImGui::Checkbox("Show Full Address Space", &gui.show_full_memory);
+    ImGui::InputText("Watchpoint address", gui.watchpoint_address,
+                     sizeof(gui.watchpoint_address));
+    ImGui::Checkbox("Read", &gui.watchpoint_on_read);
+    ImGui::SameLine();
+    ImGui::Checkbox("Write", &gui.watchpoint_on_write);
+    if (ImGui::Button("Toggle Watchpoint")) {
+        try {
+            word_t address = parse_word(gui.watchpoint_address);
+            auto toggle = [address](auto &watchpoints) {
+                if (!watchpoints.erase(address))
+                    watchpoints.insert(address);
+            };
+            if (gui.watchpoint_on_read)
+                toggle(gui.read_watchpoints);
+            if (gui.watchpoint_on_write)
+                toggle(gui.write_watchpoints);
+            gui.watchpoint_status = "Watchpoint updated.";
+        } catch (const std::exception &) {
+            gui.watchpoint_status = "Invalid address.";
+        }
+    }
+    if (!gui.watchpoint_status.empty())
+        ImGui::TextDisabled("%s", gui.watchpoint_status.c_str());
     ImGui::Separator();
 
     auto &mem = cpu.get_memory();

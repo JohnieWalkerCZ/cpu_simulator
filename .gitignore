@@ -1,2 +1,5 @@
 build/
+build-web/
 diagrams/*.png
+# Thesis sources are kept outside the repository.
+latex/

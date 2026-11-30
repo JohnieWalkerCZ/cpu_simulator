@@ -1,0 +1,101 @@
+{
+  "name": "8-Bit Realistic",
+  "data_bus": { "width": 8 },
+  "address_bus": { "width": 16 },
+  "features": {
+    "alignment_check": true,
+    "exceptions": true,
+    "atomics": true,
+    "dma": true,
+    "privilege": { "enabled": true, "initial_mode": "privileged" },
+    "mmu": true,
+    "tlb": true,
+    "page_bits": 8,
+    "tlb_entries": 4,
+    "page_table": [
+      { "virtual": "0x0000", "physical": "0x0000", "permissions": "RX" },
+      { "virtual": "0x2000", "physical": "0x2000", "permissions": "RW" },
+      { "virtual": "0xFE00", "physical": "0xFE00", "permissions": "RW" }
+    ],
+    "interrupt_vectors": [
+      { "id": 1, "address": "0x0100", "priority": 1, "maskable": true },
+      { "id": 2, "address": "0x0120", "priority": 2, "maskable": true }
+    ],
+    "cache": {
+      "enabled": true,
+      "line_size": 4,
+      "line_count": 16,
+      "hit_latency": 1,
+      "miss_latency": 8
+    },
+    "pipeline": {
+      "enabled": true,
+      "forwarding": false,
+      "branch_prediction": true,
+      "predictor": "not-taken",
+      "data_hazard_stall": 1,
+      "branch_flush_cycles": 2
+    }
+  },
+  "memory": {
+    "size": 65536,
+    "architecture": "von_neumann",
+    "endianness": "little",
+    "segments": [
+      { "name": "ROM", "start": "0x0000", "end": "0x1FFF", "R": true, "W": false, "X": true },
+      { "name": "RAM", "start": "0x2000", "end": "0xFDFF", "R": true, "W": true, "X": false },
+      { "name": "STACK", "start": "0xFE00", "end": "0xFFFF", "R": true, "W": true, "X": false }
+    ]
+  },
+  "registers": {
+    "general_purpose": [
+      { "name": "R0", "width": 8, "initial": 0 },
+      { "name": "R1", "width": 8, "initial": 0 },
+      { "name": "R2", "width": 8, "initial": 0 },
+      { "name": "R3", "width": 8, "initial": 0 }
+    ],
+    "special": [
+      { "name": "PC", "width": 16, "initial": 0, "role": "program_counter" },
+      { "name": "SP", "width": 16, "initial": "0xFFFF", "role": "stack_pointer" },
+      { "name": "FLAGS", "width": 8, "initial": 0, "role": "status_flags" }
+    ]
+  },
+  "alu": {
+    "flags": [
+      { "name": "Z", "bit": 0, "type": "zero" },
+      { "name": "C", "bit": 1, "type": "carry" },
+      { "name": "N", "bit": 3, "type": "negative" }
+    ],
+    "operations": [
+      { "name": "ADD", "code": 1, "expression": "a + b", "flag_rules": { "Z": "result_zero", "C": "carry_add", "N": "result_negative" } }
+    ]
+  },
+  "instruction_set": {
+    "instructions": [
+      { "name": "NOP", "opcode": 0, "encoding": [0], "microcode": [ { "action": "copy", "source": "$PC", "dest": "$PC" } ] },
+      { "name": "LDI", "opcode": 2, "encoding": [2, "dest", "imm8"], "microcode": [ { "action": "copy", "source": "@imm8", "dest": "@dest" } ] },
+      { "name": "ADD", "opcode": 5, "encoding": [5, "dest", "src"], "microcode": [ { "action": "alu", "op": "ADD", "a": "@dest", "b": "@src", "out": "@dest", "update_flags": "true" } ] },
+      { "name": "STOREI", "opcode": 17, "encoding": [17, "src", "address"], "microcode": [ { "action": "mem_write", "addr": "@address", "data": "@src" } ] },
+      { "name": "HLT", "opcode": 15, "encoding": [15], "microcode": [ { "action": "halt" } ] }
+    ]
+  },
+  "peripherals": [
+    {
+      "name": "UART",
+      "type": "declarative",
+      "address_start": "0x00AA",
+      "address_end": "0x00AB",
+      "parameters": { "rx_fifo_size": 16, "tx_fifo_size": 16 },
+      "registers": [
+        {
+          "name": "TX", "offset": 0, "size_bytes": 1, "access": "w", "initial": 0,
+          "on_write": [ { "type": "call", "func": "host_print", "args": ["value"] } ]
+        },
+        {
+          "name": "RX", "offset": 1, "size_bytes": 1, "access": "r", "initial": 0,
+          "on_read": [ { "type": "assign", "target": "RX", "expr": "host_pop_char()" } ]
+        }
+      ]
+    }
+  ]
+}

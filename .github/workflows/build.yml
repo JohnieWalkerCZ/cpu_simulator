@@ -55,8 +55,9 @@ jobs:
         if: runner.os != 'Windows'
         run: |
           mkdir -p package
-          cp build/cpu_sim build/cpu_configurator package/
+          cp build/cpu_sim build/cpu_configurator build/cpu_validate build/cpu_grade package/
           cp -R configs package/
+          mkdir -p package/examples && cp -R examples/autograder package/examples/
           tar -czf cpu-sandbox.tar.gz -C package .
 
       - name: Package (Windows)
@@ -64,9 +65,10 @@ jobs:
         shell: msys2 {0}
         run: |
           mkdir -p package
-          cp build/cpu_sim.exe build/cpu_configurator.exe package/
+          cp build/cpu_sim.exe build/cpu_configurator.exe build/cpu_validate.exe build/cpu_grade.exe package/
           cp -R configs package/
-          ldd build/cpu_sim.exe build/cpu_configurator.exe | awk '/\/mingw64\/bin\// {print $3}' | sort -u | xargs -r cp -t package/
+          mkdir -p package/examples && cp -R examples/autograder package/examples/
+          ldd build/cpu_sim.exe build/cpu_configurator.exe build/cpu_grade.exe | awk '/\/mingw64\/bin\// {print $3}' | sort -u | xargs -r cp -t package/
 
       - uses: actions/upload-artifact@v4
         if: runner.os != 'Windows'

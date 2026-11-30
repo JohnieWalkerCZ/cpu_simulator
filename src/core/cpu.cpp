@@ -1,6 +1,8 @@
 #include "cpu.hpp"
 #include "execution/executor.hpp"
 #include <cstdint>
+#include <fstream>
+#include <nlohmann/json.hpp>
 #include <vector>
 
 CPU::CPU(Config &cfg)
@@ -54,6 +56,9 @@ void CPU::run(int max_cycles) {
         step();
         count++;
     }
+    if (executor_.is_halted() && cfg_.export_config.enabled)
+        executor_.export_diagnostics(cfg_.export_config.path,
+                                     cfg_.export_config.format);
 }
 
 void CPU::reset() {
@@ -74,4 +79,20 @@ void CPU::reset() {
 
 void CPU::trigger_interrupt(int interrupt_id) {
     executor_.trigger_interrupt(interrupt_id);
+}
+
+CPU::Snapshot CPU::take_snapshot() const {
+    Snapshot snapshot{regs_.get_physical_registers(), mem_.capture_snapshot(),
+                      executor_.take_snapshot(), {}};
+    for (const auto &peripheral : dec_peripherals_)
+        snapshot.peripherals.push_back(peripheral.capture_snapshot());
+    return snapshot;
+}
+
+void CPU::restore_snapshot(const Snapshot &snapshot) {
+    regs_.set_physical_registers(snapshot.registers);
+    mem_.restore_snapshot(snapshot.memory);
+    executor_.restore_snapshot(snapshot.executor);
+    for (size_t i = 0; i < dec_peripherals_.size() && i < snapshot.peripherals.size(); ++i)
+        dec_peripherals_[i].restore_snapshot(snapshot.peripherals[i]);
 }

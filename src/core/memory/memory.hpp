@@ -21,7 +21,7 @@ struct MMIORegion {
 
 class Memory {
   public:
-    static constexpr uint64_t PAGE_SIZE = 65536; // 64 KB pages
+    static constexpr uint64_t PAGE_BYTES = 65536; // 64 KB pages
 
     // Address space is backed by lazily-allocated pages rather than one
     // contiguous buffer, so a wide (up to 128-bit) address bus with e.g. 4GB
@@ -30,12 +30,29 @@ class Memory {
     // buffer. Pages are keyed by word_t since addr_width can exceed 64 bits.
     using PageTable = std::unordered_map<word_t, std::vector<uint8_t>, WordHash>;
 
+    struct CacheLine {
+        bool valid = false;
+        word_t tag = 0;
+        std::vector<uint8_t> data;
+    };
+
+    struct Statistics {
+        uint64_t cache_hits = 0;
+        uint64_t cache_misses = 0;
+        uint64_t cache_evictions = 0;
+        uint64_t tlb_hits = 0;
+        uint64_t tlb_misses = 0;
+        uint64_t access_cycles = 0;
+    };
+
     // Snapshot of only the pages that have been touched. Cheap to copy even
     // for huge address spaces, unlike a full contiguous copy of the
     // configured address space would be.
     struct Snapshot {
         PageTable pages;
         PageTable instruction_pages;
+        std::vector<CacheLine> cache;
+        Statistics statistics;
     };
 
     Memory(const Config &cfg);
@@ -51,6 +68,7 @@ class Memory {
 
     std::vector<uint8_t> read_bytes(word_t address, size_t count) const;
     void write_bytes(word_t address, const std::vector<uint8_t> &data);
+    void dma_copy(word_t source, word_t destination, size_t count);
 
     void load_program(const std::vector<uint8_t> &machine_code,
                       word_t start_address);
@@ -76,6 +94,8 @@ class Memory {
     void restore_snapshot(const Snapshot &snap);
 
     bool is_harvard() const { return arch_ == MemoryArch::Harvard; };
+    const Statistics &get_statistics() const { return statistics_; }
+    void clear_statistics() const { statistics_ = Statistics(); }
 
   private:
     Endianness endianness_;
@@ -87,6 +107,16 @@ class Memory {
 
     int word_size_bytes_;
     int data_width_bits_;
+    bool enforce_alignment_;
+    bool mmu_enabled_;
+    bool tlb_enabled_;
+    int page_bits_;
+    int tlb_entries_;
+    std::vector<PageMappingDef> page_mappings_;
+    CacheConfig cache_config_;
+    mutable std::unordered_map<word_t, word_t, WordHash> tlb_;
+    mutable std::vector<CacheLine> cache_;
+    mutable Statistics statistics_;
     word_t mask_;
 
     std::vector<MMIORegion> io_regions_;
@@ -99,5 +129,8 @@ class Memory {
 
     static uint8_t read_page_byte(const PageTable &pages, word_t address);
     static void write_page_byte(PageTable &pages, word_t address,
-                                uint8_t value);
+                                 uint8_t value);
+    word_t translate(word_t address, bool is_execute, bool is_write) const;
+    uint8_t read_cached_byte(const PageTable &pages, word_t address) const;
+    void write_cached_byte(PageTable &pages, word_t address, uint8_t value);
 };

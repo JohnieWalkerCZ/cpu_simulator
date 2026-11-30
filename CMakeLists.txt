@@ -22,10 +22,22 @@ file(COPY ${nlohmann_json_single_SOURCE_DIR}/json.hpp
      DESTINATION ${nlohmann_json_single_SOURCE_DIR}/nlohmann)
 
 add_library(nlohmann_json INTERFACE)
-target_include_directories(nlohmann_json INTERFACE ${nlohmann_json_single_SOURCE_DIR})
+# SYSTEM: warnings inside the third-party header (e.g. GCC 16 deprecating
+# std::is_trivial, used by nlohmann/json 3.12.0) are not ours to fix.
+target_include_directories(nlohmann_json SYSTEM INTERFACE ${nlohmann_json_single_SOURCE_DIR})
 
+if(EMSCRIPTEN)
+    # Browser build (emcmake cmake -S . -B build-web): Emscripten's SDL2
+    # port and WebGL2 stand in for the system SDL2 and OpenGL.
+    add_library(SDL2::SDL2 INTERFACE IMPORTED)
+    set_target_properties(SDL2::SDL2 PROPERTIES
+        INTERFACE_COMPILE_OPTIONS "-sUSE_SDL=2"
+        INTERFACE_LINK_OPTIONS "-sUSE_SDL=2")
+    set(OPENGL_LIBRARIES "")
+else()
 find_package(SDL2 REQUIRED)
 find_package(OpenGL REQUIRED)
+endif()
 
 if(NOT TARGET SDL2::SDL2)
     add_library(SDL2::SDL2 INTERFACE IMPORTED)
@@ -77,6 +89,7 @@ target_link_libraries(cpu_core PUBLIC nlohmann_json)
 
 add_executable(cpu_sim
     src/main.cpp
+    src/ui/app_launcher.cpp
 )
 if(WIN32 AND TARGET SDL2::SDL2main)
     target_link_libraries(cpu_sim SDL2::SDL2main)
@@ -85,13 +98,46 @@ target_link_libraries(cpu_sim cpu_core imgui SDL2::SDL2 ${OPENGL_LIBRARIES} ${CM
 
 add_executable(cpu_configurator
     src/configurator_main.cpp
+    src/ui/app_launcher.cpp
 )
 if(WIN32 AND TARGET SDL2::SDL2main)
     target_link_libraries(cpu_configurator SDL2::SDL2main)
 endif()
 target_link_libraries(cpu_configurator cpu_core imgui SDL2::SDL2 ${OPENGL_LIBRARIES} ${CMAKE_DL_LIBS})
 
+if(EMSCRIPTEN)
+    # <app>.html + .js + .wasm + .data (the configs, mounted at /configs);
+    # web/index.html links both apps.
+    foreach(app cpu_sim cpu_configurator)
+        set_target_properties(${app} PROPERTIES SUFFIX ".html")
+        target_link_options(${app} PRIVATE
+            -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2
+            -sALLOW_MEMORY_GROWTH=1
+            --preload-file ${CMAKE_CURRENT_SOURCE_DIR}/configs@/configs
+            --shell-file ${CMAKE_CURRENT_SOURCE_DIR}/web/shell.html)
+        set_property(TARGET ${app} APPEND PROPERTY LINK_DEPENDS
+            ${CMAKE_CURRENT_SOURCE_DIR}/web/shell.html)
+    endforeach()
+    configure_file(${CMAKE_CURRENT_SOURCE_DIR}/web/index.html
+                   ${CMAKE_CURRENT_BINARY_DIR}/index.html COPYONLY)
+endif()
+
+# Windows: GUI subsystem, so no terminal window appears (SDL2main supplies WinMain).
+if(WIN32)
+    set_target_properties(cpu_sim cpu_configurator PROPERTIES WIN32_EXECUTABLE ON)
+endif()
+
+add_executable(cpu_validate
+    src/validation_runner.cpp
+)
+target_link_libraries(cpu_validate PRIVATE cpu_core)
+
 enable_testing()
+
+# Tests check with assert(); keep it active in Release builds too, otherwise
+# NDEBUG turns every check into a no-op and the suite passes vacuously.
+# Applies only to targets created below this line (the test executables).
+add_compile_options(-UNDEBUG)
 
 set(TEST_WORKING_DIR "${CMAKE_CURRENT_SOURCE_DIR}/tests")
 
@@ -213,3 +259,137 @@ add_executable(test_example_items
 target_link_libraries(test_example_items PRIVATE cpu_core)
 add_test(NAME test_example_items COMMAND test_example_items)
 set_tests_properties(test_example_items PROPERTIES WORKING_DIRECTORY "${TEST_WORKING_DIR}")
+
+add_executable(test_tutorial
+    tests/test_tutorial.cpp
+)
+target_link_libraries(test_tutorial PRIVATE cpu_core)
+add_test(NAME test_tutorial COMMAND test_tutorial)
+set_tests_properties(test_tutorial PROPERTIES WORKING_DIRECTORY "${TEST_WORKING_DIR}")
+
+add_test(NAME validation_tiny4
+    COMMAND cpu_validate ${CMAKE_CURRENT_SOURCE_DIR}/validation/configs/tiny4_b4.json
+            ${CMAKE_CURRENT_SOURCE_DIR}/validation/programs/tiny4_add.asm
+            --expect A=4)
+add_test(NAME validation_8bit_von_neumann
+    COMMAND cpu_validate ${CMAKE_CURRENT_SOURCE_DIR}/configs/8bit.json
+            ${CMAKE_CURRENT_SOURCE_DIR}/validation/programs/8bit_arithmetic.asm
+            --expect R0=4 --expect FLAGS=2)
+add_test(NAME validation_8bit_harvard
+    COMMAND cpu_validate ${CMAKE_CURRENT_SOURCE_DIR}/configs/8bit_harvard.json
+            ${CMAKE_CURRENT_SOURCE_DIR}/validation/programs/8bit_arithmetic.asm
+            --expect R0=4 --expect FLAGS=2)
+add_test(NAME validation_16bit_multiply
+    COMMAND cpu_validate ${CMAKE_CURRENT_SOURCE_DIR}/configs/16bit.json
+            ${CMAKE_CURRENT_SOURCE_DIR}/validation/programs/16bit_multiply.asm
+            --expect R0=42)
+add_test(NAME validation_call_branch_stack
+    COMMAND cpu_validate ${CMAKE_CURRENT_SOURCE_DIR}/configs/8bit.json
+            ${CMAKE_CURRENT_SOURCE_DIR}/validation/programs/call_branch.asm
+            --expect R0=0 --expect R2=42 --expect SP=65535)
+add_test(NAME validation_declarative_mmio
+    COMMAND cpu_validate ${CMAKE_CURRENT_SOURCE_DIR}/configs/8bit.json
+            ${CMAKE_CURRENT_SOURCE_DIR}/validation/programs/mmio_multiply.asm
+            --expect R0=65)
+
+# Trace comparison: the same program on Von Neumann and Harvard must give the
+# same instruction-level trace; a different program must be reported.
+set(TRACE_DIR ${CMAKE_CURRENT_BINARY_DIR}/trace-compare)
+file(MAKE_DIRECTORY ${TRACE_DIR})
+add_test(NAME trace_8bit_von_neumann
+    COMMAND cpu_validate ${CMAKE_CURRENT_SOURCE_DIR}/configs/8bit.json
+            ${CMAKE_CURRENT_SOURCE_DIR}/validation/programs/8bit_arithmetic.asm
+            --result ${TRACE_DIR}/vn-result.json --trace ${TRACE_DIR}/vn.json)
+add_test(NAME trace_8bit_harvard
+    COMMAND cpu_validate ${CMAKE_CURRENT_SOURCE_DIR}/configs/8bit_harvard.json
+            ${CMAKE_CURRENT_SOURCE_DIR}/validation/programs/8bit_arithmetic.asm
+            --result ${TRACE_DIR}/harvard-result.json --trace ${TRACE_DIR}/harvard.json)
+add_test(NAME trace_8bit_call_branch
+    COMMAND cpu_validate ${CMAKE_CURRENT_SOURCE_DIR}/configs/8bit.json
+            ${CMAKE_CURRENT_SOURCE_DIR}/validation/programs/call_branch.asm
+            --result ${TRACE_DIR}/call-result.json --trace ${TRACE_DIR}/call.json)
+set_tests_properties(trace_8bit_von_neumann trace_8bit_harvard trace_8bit_call_branch
+    PROPERTIES FIXTURES_SETUP traces)
+add_test(NAME compare_von_neumann_harvard
+    COMMAND cpu_validate --compare ${TRACE_DIR}/vn.json ${TRACE_DIR}/harvard.json
+            --instructions)
+add_test(NAME compare_detects_different_program
+    COMMAND cpu_validate --compare ${TRACE_DIR}/vn.json ${TRACE_DIR}/call.json
+            --instructions)
+set_tests_properties(compare_von_neumann_harvard compare_detects_different_program
+    PROPERTIES FIXTURES_REQUIRED traces)
+# Benchmarks (benchmarks/run_benchmarks.py builds the tables): every program
+# must give its arithmetic result on every configuration it targets.
+set(BENCH ${CMAKE_CURRENT_SOURCE_DIR}/benchmarks/programs)
+foreach(cfg 8bit 8bit_harvard 16bit)
+    foreach(case mul_loop:R0=15 sum_n:R0=210 fib:R0=55)
+        string(REPLACE ":" ";" parts ${case})
+        list(GET parts 0 prog)
+        list(GET parts 1 expect)
+        add_test(NAME bench_${cfg}_${prog}
+            COMMAND cpu_validate ${CMAKE_CURRENT_SOURCE_DIR}/configs/${cfg}.json
+                    ${BENCH}/r/${prog}.asm --expect ${expect})
+    endforeach()
+endforeach()
+add_test(NAME bench_16bit_mul_native
+    COMMAND cpu_validate ${CMAKE_CURRENT_SOURCE_DIR}/configs/16bit.json
+            ${BENCH}/r/mul_native.asm --expect R0=15)
+add_test(NAME bench_mini8_mul_loop
+    COMMAND cpu_validate ${CMAKE_CURRENT_SOURCE_DIR}/configs/mini8.json
+            ${BENCH}/mini8/mul_loop.asm --expect A=15)
+add_test(NAME bench_mini8_sum_n
+    COMMAND cpu_validate ${CMAKE_CURRENT_SOURCE_DIR}/configs/mini8.json
+            ${BENCH}/mini8/sum_n.asm --expect A=210)
+# Strict latency L: each instruction takes fetch + decode + L + done cycles,
+# HLT stops after 3; no pipeline, so taken branches add nothing.
+# sum_n runs 63 instructions: 62 * (3 + 4) + 3 = 437.
+add_test(NAME bench_strict_latency_formula
+    COMMAND cpu_validate ${CMAKE_CURRENT_SOURCE_DIR}/configs/8bit.json
+            ${BENCH}/r/sum_n.asm --expect R0=210 --latency 4 --latency-mode strict)
+set_tests_properties(bench_strict_latency_formula PROPERTIES
+    PASS_REGULAR_EXPRESSION "\"cycles\": 437,")
+
+# Match the report, not just a non-zero exit: a missing trace file must not pass.
+set_tests_properties(compare_detects_different_program PROPERTIES
+    PASS_REGULAR_EXPRESSION "\"match\": false")
+
+# 8. Debug Features Test
+add_executable(test_debug_features
+    tests/test_debug_features.cpp
+)
+target_link_libraries(test_debug_features PRIVATE cpu_core)
+add_test(NAME test_debug_features COMMAND test_debug_features)
+set_tests_properties(test_debug_features PROPERTIES WORKING_DIRECTORY "${TEST_WORKING_DIR}")
+
+add_executable(cpu_grade
+    src/grader.cpp
+)
+target_link_libraries(cpu_grade PRIVATE cpu_core)
+
+# Autograder example: fixed scores for the five sample submissions.
+add_test(NAME grade_multiply_example
+    COMMAND cpu_grade ${CMAKE_CURRENT_SOURCE_DIR}/examples/autograder/multiply/assignment.json
+            ${CMAKE_CURRENT_SOURCE_DIR}/examples/autograder/multiply/submissions)
+set_tests_properties(grade_multiply_example PROPERTIES PASS_REGULAR_EXPRESSION
+    "alice: 6 / 6\n  bob: 4 / 6\n.*  carol: 0 / 6\n.*  dave: 0 / 6\n.*  erin: 0 / 6\n")
+
+add_executable(test_history
+    tests/test_history.cpp
+)
+target_link_libraries(test_history PRIVATE cpu_core)
+add_test(NAME test_history COMMAND test_history)
+set_tests_properties(test_history PROPERTIES WORKING_DIRECTORY "${TEST_WORKING_DIR}")
+
+add_executable(test_assignment_lock
+    tests/test_assignment_lock.cpp
+)
+target_link_libraries(test_assignment_lock PRIVATE cpu_core)
+add_test(NAME test_assignment_lock COMMAND test_assignment_lock)
+set_tests_properties(test_assignment_lock PROPERTIES WORKING_DIRECTORY "${TEST_WORKING_DIR}")
+
+# Assignment mode example: student CPUs checked against a locked template.
+add_test(NAME grade_mul_instruction_example
+    COMMAND cpu_grade ${CMAKE_CURRENT_SOURCE_DIR}/examples/autograder/mul_instruction/assignment.json
+            ${CMAKE_CURRENT_SOURCE_DIR}/examples/autograder/mul_instruction/submissions)
+set_tests_properties(grade_mul_instruction_example PROPERTIES PASS_REGULAR_EXPRESSION
+    "cheater: 0 / 4\n    - 6 x 7: changed a locked part of the CPU: /alu/operations/0/latency\n.*  good: 4 / 4\n  wrong: 0 / 4\n")

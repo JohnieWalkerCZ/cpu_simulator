@@ -1,6 +1,7 @@
 #include "core/config.hpp"
 #include <cassert>
 #include <iostream>
+#include <string>
 #include <nlohmann/json.hpp>
 
 int main() {
@@ -43,6 +44,21 @@ int main() {
         assert(cfg.memory_segments.size() == 2);
         assert(cfg.memory_segments[0].name == "ROM");
         assert(!cfg.memory_segments[0].w); // ROM is write-protected
+
+        // Empty or missing "segments" => one flat RWX segment over all memory.
+        for (const char *segs : {"\"segments\": [],", ""}) {
+            nlohmann::json flat = nlohmann::json::parse(std::string(R"({
+                "name": "Flat", "data_bus": {"width": 8}, "address_bus": {"width": 8},
+                "memory": { )") + segs + R"( "size": 256 },
+                "registers": { "special": [
+                    {"name": "PC", "width": 8, "initial": 0, "role": "program_counter"} ] }
+            })");
+            Config flat_cfg = Config::from_json(flat);
+            assert(flat_cfg.memory_segments.size() == 1);
+            assert(flat_cfg.memory_segments[0].end == 255);
+            assert(flat_cfg.memory_segments[0].r && flat_cfg.memory_segments[0].w &&
+                   flat_cfg.memory_segments[0].x);
+        }
 
         // Verify registers flattening
         assert(cfg.registers.size() == 4); // R0, R0H, R0H_even, PC
@@ -166,6 +182,21 @@ int main() {
             assert(opcode_width_cfg.validate());
             opcode_width_cfg.opcode_width = 17;
             assert(!opcode_width_cfg.validate());
+        }
+
+        // Bundled realistic starter configurations remain valid and expose
+        // their architecture width and optional alignment feature.
+        {
+            Config cfg4 = Config::from_file("../configs/4bit_realistic.json");
+            Config cfg8 = Config::from_file("../configs/8bit_realistic.json");
+    assert(cfg4.validate() && cfg4.data_width == 4);
+    assert(cfg8.validate() && cfg8.data_width == 8);
+    assert(cfg8.mmu_enabled && cfg8.tlb_enabled && cfg8.cache.enabled);
+    assert(cfg8.interrupt_vectors.size() == 2);
+    assert(cfg8.pipeline.enabled && cfg8.pipeline.branch_prediction);
+    assert(cfg8.privilege.enabled && cfg8.atomics_enabled && cfg8.dma_enabled);
+            assert(!cfg4.enforce_alignment);
+            assert(cfg8.enforce_alignment);
         }
 
         std::cout << "Config parser unit tests passed successfully!\n";

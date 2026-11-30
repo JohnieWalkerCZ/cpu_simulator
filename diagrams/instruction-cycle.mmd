@@ -1,0 +1,16 @@
+flowchart LR
+    F[FETCH\nPC → instruction memory] --> D[DECODE\nopcode + operands]
+    D --> X[EXECUTE_UOPS\ncopy / ALU / memory / branch]
+    X --> Q{Instrukce dokončena?}
+    Q -->|ne| X
+    Q -->|ano| I{Čeká přerušení?}
+    I -->|ano| S[Uložení PC na zásobník\na skok na ISR]
+    I -->|ne| P[PC + délka instrukce]
+    S --> F
+    P --> F
+
+    classDef state fill:#f3e5f5,stroke:#4a148c,stroke-width:2px;
+    classDef process fill:#e1f5fe,stroke:#01579b,stroke-width:2px;
+    classDef decision fill:#fff3e0,stroke:#e65100,stroke-width:2px;
+    class F,D,X,S,P state;
+    class Q,I decision;

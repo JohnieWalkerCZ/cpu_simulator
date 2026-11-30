@@ -41,6 +41,11 @@ The simulator includes a dynamic multi-pass assembler, a microcoded instruction 
 * Includes state variables, internal registers, and Abstract Syntax Tree (AST) triggers evaluated during system clock ticks or memory read/write events.
 * Integrated system hooks for virtual UART terminals, input streams, timer ticks, and co-processor devices.
 
+### 7. Execution Timeline
+* The Control Tower records the full machine state (registers, memory, executor, peripherals) before each step, up to the last 1000 steps.
+* **STEP BACK** goes one recorded step back; the timeline slider jumps to any recorded point and forward again, and **Latest** returns to the newest state.
+* Stepping or running from an earlier point continues from there and drops the later states. Loading a new program clears the timeline.
+
 ---
 
 ## Project Structure
@@ -55,8 +60,42 @@ src/configurator_main.cpp  Configurator entry point
 tests/                 Core and configurator tests
 README.cs.md           Czech overview
 CONFIGURATION.md       Configuration reference
+VALIDATION.md          Reproducible simulator validation
+validation/programs/   Assembly programs used by CTest validation
 CONFIGURATION.cs.md    Czech configuration overview
 ```
+---
+
+## Reproducible Validation
+
+The `cpu_validate` executable runs a JSON-defined architecture headlessly,
+assembles a supplied program, checks expected register values, and can export a
+deterministic JSON execution trace. The checked matrix covers 4-bit, 8-bit,
+16-bit, Von Neumann, and Harvard configurations.
+
+```bash
+./run_validation.sh
+```
+
+For a single trace-producing run:
+
+```bash
+./run_demo.sh
+```
+
+See [VALIDATION.md](VALIDATION.md) for the methodology, observed results,
+scope comparison, and model limitations.
+
+Also headless:
+
+* `cpu_validate --compare a.json b.json [--instructions]` finds the first
+  difference between two execution traces (see VALIDATION.md).
+* `python3 benchmarks/run_benchmarks.py` runs the same programs on several
+  configurations and latency modes and writes cycle/CPI tables
+  ([benchmarks/README.md](benchmarks/README.md)).
+* `cpu_grade assignment.json submissions/` grades student programs against
+  an assignment's tests ([docs/autograder.md](docs/autograder.md)).
+
 ---
 
 ## System Diagrams & Visualization
@@ -125,11 +164,40 @@ To compile the project, ensure your development environment has:
    * `cpu_configurator`: The graphical CPU configurator (see below).
    * `test_*`: Verification binaries mapping to each core engine component.
 
+### Browser Build (WebAssembly)
+`cpu_sim` and `cpu_configurator` also build for the browser with
+[Emscripten](https://emscripten.org/) (no SDL2/OpenGL install needed;
+Emscripten supplies SDL2 and WebGL2):
+
+```bash
+emcmake cmake -S . -B build-web -DCMAKE_BUILD_TYPE=Release
+cmake --build build-web --target cpu_sim cpu_configurator
+python3 -m http.server 8000 --directory build-web
+```
+
+Open `http://localhost:8000/` for a start page linking both apps. The
+shipped `configs/` are built into each page; `?config=16bit` picks one.
+**Launch Simulator** in the configurator and **Edit in Configurator** in the
+simulator hand the current CPU to the other page (through the browser's
+localStorage, `?config=@shared`), in a new tab or, when pop-ups are blocked,
+in the same tab. In the browser the configurator's **Save**/**Export JSON**
+also download the file and **Upload JSON...** opens one from your computer.
+
+The output is static files (`index.html` plus `.html`, `.js`, `.wasm`,
+`.data` per app) that any static web host can serve.
+`.github/workflows/pages.yml` builds them on every push to `main` and
+publishes them on GitHub Pages (`https://<owner>.github.io/<repo>/`). It
+needs a one-time switch in the repository: **Settings → Pages → Source:
+GitHub Actions**; until then the deploy step fails and nothing is published.
+
+In the browser the CPU steps once per rendered frame instead of on a worker
+thread, and window layouts and recent files are not kept between visits.
+
 ---
 
 ## Graphical Configurator
 
-See the [configurator guide](docs/configurator-guide.md) and [processor configuration workflow](docs/configurator-workflow.md).
+New here? Build your first CPU in 30 minutes with the [tutorial](docs/tutorial-first-cpu.md). See also the [configurator guide](docs/configurator-guide.md) and [processor configuration workflow](docs/configurator-workflow.md).
 
 `cpu_configurator` is a graphical editor for CPU configurations. Instead of
 hand-editing JSON, you fill in forms and it writes the configuration file

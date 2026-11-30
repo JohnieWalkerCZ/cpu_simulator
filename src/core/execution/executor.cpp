@@ -1,7 +1,9 @@
 #include "executor.hpp"
 #include <cstdint>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
+#include <nlohmann/json.hpp>
 #include <ostream>
 #include <stdexcept>
 #include <unordered_map>
@@ -46,18 +48,121 @@ void Executor::reset() {
     interrupt_pending_ = false;
     pending_interrupt_id_ = -1;
     pc_modified_ = false;
+    stall_cycles_ = 0;
+    current_is_branch_ = false;
+    current_branch_taken_ = false;
+    previous_dest_registers_.clear();
+    privileged_mode_ = !config_.privilege.enabled ||
+                       config_.privilege.initial_mode == "privileged";
 
     last_data_val_ = 0;
     last_addr_val_ = 0;
     last_alu_a_ = 0;
     last_alu_b_ = 0;
     last_alu_out_ = 0;
+    stats_ = ExecutionStats();
+    trace_.clear();
+}
+
+int Executor::interrupt_priority(int interrupt_id) const {
+    for (const auto &vector : config_.interrupt_vectors)
+        if (vector.id == interrupt_id)
+            return vector.priority;
+    return interrupt_id;
+}
+
+word_t Executor::interrupt_target(int interrupt_id) const {
+    for (const auto &vector : config_.interrupt_vectors)
+        if (vector.id == interrupt_id)
+            return vector.address;
+    return static_cast<word_t>(interrupt_id);
+}
+
+void Executor::trigger_interrupt(int interrupt_id) {
+    if (!config_.interrupts_enabled || interrupt_id < 0)
+        return;
+    for (const auto &vector : config_.interrupt_vectors) {
+        if (vector.id == interrupt_id && vector.maskable &&
+            config_.interrupts_masked)
+            return;
+    }
+    if (!interrupt_pending_ ||
+        interrupt_priority(interrupt_id) >
+            interrupt_priority(pending_interrupt_id_)) {
+        interrupt_pending_ = true;
+        pending_interrupt_id_ = interrupt_id;
+    }
+}
+
+nlohmann::json Executor::stats_json() const {
+    nlohmann::json counts = nlohmann::json::object();
+    for (const auto &[name, count] : stats_.instruction_counts)
+        counts[name] = count;
+    const auto &memory_stats = mem_.get_statistics();
+    return {
+        {"stats",
+         {
+             {"cycles", cycles_},
+             {"instructions", stats_.instructions},
+             {"cpi", stats_.instructions == 0
+                         ? 0.0
+                         : static_cast<double>(cycles_) / stats_.instructions},
+             {"micro_ops", stats_.micro_ops},
+             {"instruction_fetches", stats_.instruction_fetches},
+             {"memory_reads", stats_.memory_reads},
+             {"memory_writes", stats_.memory_writes},
+             {"pipeline_stalls", stats_.pipeline_stalls},
+             {"pipeline_flushes", stats_.pipeline_flushes},
+             {"branch_predictions", stats_.branch_predictions},
+             {"branch_prediction_hits", stats_.branch_prediction_hits},
+             {"instruction_counts", counts},
+         }},
+        {"memory",
+         {
+             {"cache_hits", memory_stats.cache_hits},
+             {"cache_misses", memory_stats.cache_misses},
+             {"cache_evictions", memory_stats.cache_evictions},
+             {"tlb_hits", memory_stats.tlb_hits},
+             {"tlb_misses", memory_stats.tlb_misses},
+             {"access_cycles", memory_stats.access_cycles},
+         }},
+    };
+}
+
+void Executor::export_diagnostics(const std::string &path,
+                                  const std::string &format) const {
+    std::ofstream output(path);
+    if (!output)
+        throw std::runtime_error("Cannot open diagnostics export: " + path);
+    if (format == "csv") {
+        output << "cycle,pc,state,uop,instruction\n";
+        for (const auto &entry : trace_)
+            output << entry.cycle << ',' << word_to_dec_string(entry.pc) << ','
+                   << static_cast<int>(entry.state) << ',' << entry.uop_index
+                   << ',' << entry.instruction << '\n';
+        return;
+    }
+    nlohmann::json result = stats_json();
+    result["trace"] = nlohmann::json::array();
+    for (const auto &entry : trace_)
+        result["trace"].push_back({
+            {"cycle", entry.cycle},
+            {"pc", word_to_dec_string(entry.pc)},
+            {"state", static_cast<int>(entry.state)},
+            {"uop", entry.uop_index},
+            {"instruction", entry.instruction},
+        });
+    output << result.dump(2) << '\n';
 }
 
 void Executor::step_uop() {
     if (halted_)
         return;
 
+    trace_.push_back({cycles_ + 1, regs_.get_pc(), state_, uop_index_,
+                      current_inst_.name});
+    if (trace_.size() > 1000)
+        trace_.pop_front();
     cycles_++;
 
     switch (state_) {
@@ -83,6 +188,7 @@ void Executor::step_uop() {
             raw = (raw << unit_bits) | next_unit;
         }
 
+        stats_.instruction_fetches += units_fetched_;
         current_inst_.raw_bits = raw;
         last_addr_val_ = fetch_pc_;
         last_data_val_ = raw;
@@ -106,9 +212,31 @@ void Executor::step_uop() {
                                      " -> " +
                                      current_inst_.error);
 
+        stats_.instructions++;
+        stats_.instruction_counts[current_inst_.name]++;
+
         uop_index_ = 0;
         current_uop_cycles_ = 0;
         current_execution_cycles_ = 0;
+        current_is_branch_ = false;
+        current_branch_taken_ = false;
+        for (const auto &uop : microcode_map_.at(current_inst_.opcode))
+            current_is_branch_ |= uop.action == "branch";
+
+        if (config_.pipeline.enabled && !config_.pipeline.forwarding) {
+            for (const auto &[field, reg] : current_inst_.regs) {
+                if (field == "dest")
+                    continue;
+                for (int previous : previous_dest_registers_) {
+                    if (previous == reg) {
+                        stall_cycles_ = config_.pipeline.data_hazard_stall;
+                        break;
+                    }
+                }
+                if (stall_cycles_ > 0)
+                    break;
+            }
+        }
 
         // Perform visual pipeline lookahead resolution before entering
         // execution state
@@ -120,6 +248,11 @@ void Executor::step_uop() {
 
     case ExecutionState::EXECUTE_UOPS: {
         const auto &uops = microcode_map_.at(current_inst_.opcode);
+        if (stall_cycles_ > 0) {
+            --stall_cycles_;
+            stats_.pipeline_stalls++;
+            break;
+        }
         current_execution_cycles_++;
 
         int target_latency = -1;
@@ -255,6 +388,26 @@ void Executor::step_uop() {
             regs_.increment_pc(units_fetched_ * unit_bytes);
         }
 
+        previous_dest_registers_.clear();
+        if (config_.pipeline.enabled && current_inst_.regs.count("dest"))
+            previous_dest_registers_.push_back(current_inst_.regs.at("dest"));
+        // Branch flush/prediction model a pipeline; without one a taken
+        // branch costs nothing extra.
+        if (current_is_branch_ && config_.pipeline.enabled) {
+            if (config_.pipeline.branch_prediction) {
+                stats_.branch_predictions++;
+                bool predicted = config_.pipeline.predictor == "taken";
+                if (predicted == current_branch_taken_)
+                    stats_.branch_prediction_hits++;
+                else
+                    stall_cycles_ = config_.pipeline.branch_flush_cycles;
+            } else if (pc_modified_) {
+                stall_cycles_ = config_.pipeline.branch_flush_cycles;
+            }
+            if (stall_cycles_ > 0)
+                stats_.pipeline_flushes++;
+        }
+
         if (interrupt_pending_) {
             if (sp_idx_ != -1) {
                 word_t current_sp = regs_.read(sp_idx_);
@@ -262,10 +415,11 @@ void Executor::step_uop() {
                 word_t new_sp = current_sp - static_cast<word_t>(addr_bytes);
                 regs_.set_sp(new_sp);
 
+                notify_watchpoint(new_sp, true);
                 mem_.write(new_sp, regs_.get_pc(), config_.addr_width);
             }
 
-            regs_.set_pc(pending_interrupt_id_);
+            regs_.set_pc(interrupt_target(pending_interrupt_id_));
             interrupt_pending_ = false;
         }
 
@@ -282,6 +436,12 @@ void Executor::step_uop() {
 }
 
 void Executor::perform_uop(const MicroOp &uop) {
+    stats_.micro_ops++;
+    const auto privilege_arg = uop.args.find("privileged");
+    if (config_.privilege.enabled && privilege_arg != uop.args.end() &&
+        privilege_arg->second == "true" && !privileged_mode_)
+        throw std::runtime_error("Privilege Fault: operation requires privileged mode");
+
     if (uop.action == "copy") {
         word_t val = resolve_operand(uop.args.at("source"));
         write_operand(uop.args.at("dest"), val);
@@ -317,6 +477,8 @@ void Executor::perform_uop(const MicroOp &uop) {
     } else if (uop.action == "mem_read") {
         word_t addr = resolve_operand(uop.args.at("addr"));
         int width = get_operand_width(uop.args.at("out"));
+        stats_.memory_reads++;
+        notify_watchpoint(addr, false);
         word_t val = mem_.read(addr, false, width);
         write_operand(uop.args.at("out"), val);
 
@@ -327,10 +489,33 @@ void Executor::perform_uop(const MicroOp &uop) {
         word_t addr = resolve_operand(uop.args.at("addr"));
         word_t data = resolve_operand(uop.args.at("data"));
         int width = get_operand_width(uop.args.at("data"));
+        stats_.memory_writes++;
+        notify_watchpoint(addr, true);
         mem_.write(addr, data, width);
 
         last_addr_val_ = addr;
         last_data_val_ = data;
+
+    } else if (uop.action == "atomic_cas") {
+        if (!config_.atomics_enabled)
+            throw std::runtime_error("Atomic instruction disabled by configuration");
+        word_t addr = resolve_operand(uop.args.at("addr"));
+        word_t expected = resolve_operand(uop.args.at("expected"));
+        word_t desired = resolve_operand(uop.args.at("desired"));
+        int width = get_operand_width(uop.args.at("out"));
+        word_t actual = mem_.read(addr, false, width);
+        if (actual == expected)
+            mem_.write(addr, desired, width);
+        write_operand(uop.args.at("out"), actual);
+        last_addr_val_ = addr;
+        last_data_val_ = actual;
+
+    } else if (uop.action == "set_mode") {
+        const std::string mode = uop.args.at("mode");
+        if (mode == "privileged" && config_.privilege.enabled &&
+            !privileged_mode_)
+            throw std::runtime_error("Privilege Fault: cannot enter privileged mode");
+        privileged_mode_ = mode == "privileged";
 
     } else if (uop.action == "port_read") {
         word_t port = resolve_operand(uop.args.at("port"));
@@ -409,6 +594,7 @@ void Executor::perform_uop(const MicroOp &uop) {
         }
 
         if (cond) {
+            current_branch_taken_ = true;
             word_t target = resolve_operand(uop.args.at("target"));
             last_addr_val_ = target;
             if (uop.args.count("relative") &&
