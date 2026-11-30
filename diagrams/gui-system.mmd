@@ -1,0 +1,23 @@
+flowchart TB
+    CPU[CPU simulátor] --> LOCK[gui.cpu_mutex]
+    WORKER[Pracovní vlákno<br/>RunCPUWorkerLoop] -->|step / step_uop| LOCK
+    LOCK --> SNAP[Snímek stavu CPU]
+    LOCK --> SCHEMA[Systémové schéma<br/>registry, ALU, paměť, sběrnice]
+    LOCK --> PANELS[GUI panely]
+    PANELS --> R[Registry]
+    PANELS --> M[Paměť / Flash ROM]
+    PANELS --> A[Assembler]
+    PANELS --> P[Pipeline mikrooperací]
+    PANELS --> IO[Periferie]
+    UI[GUI vlákno<br/>SDL + OpenGL + ImGui] --> LOCK
+    SNAP --> UI
+    UI --> PANELS
+
+    classDef cpu fill:#e1f5fe,stroke:#01579b,stroke-width:2px;
+    classDef sync fill:#fff3e0,stroke:#e65100,stroke-width:2px;
+    classDef ui fill:#f3e5f5,stroke:#4a148c,stroke-width:2px;
+    classDef panel fill:#e8f5e9,stroke:#2e7d32,stroke-width:2px;
+    class CPU cpu;
+    class WORKER,UI,LOCK,SNAP sync;
+    class SCHEMA,PANELS ui;
+    class R,M,A,P,IO panel;

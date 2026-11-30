@@ -1,0 +1,18 @@
+flowchart LR
+    P[Periferie / CPU<br/>trigger interrupt] --> Q[Čekající přerušení]
+    Q --> W[Dokončení<br/>instrukce]
+    W --> S[SP - velikost<br/>adresy]
+    S --> SAVE[Uložení PC<br/>na zásobník]
+    SAVE --> V[PC = adresa<br/>ISR]
+    V --> ISR[Obsluha přerušení]
+    ISR --> RET[RET načte PC<br/>ze zásobníku]
+    RET --> F[Pokračování<br/>programu]
+
+    classDef source fill:#f3e5f5,stroke:#4a148c,stroke-width:2px;
+    classDef state fill:#fff3e0,stroke:#e65100,stroke-width:2px;
+    classDef stack fill:#e8f5e9,stroke:#2e7d32,stroke-width:2px;
+    classDef runtime fill:#e1f5fe,stroke:#01579b,stroke-width:2px;
+    class P,Q source;
+    class W state;
+    class S,SAVE,RET stack;
+    class V,ISR,F runtime;

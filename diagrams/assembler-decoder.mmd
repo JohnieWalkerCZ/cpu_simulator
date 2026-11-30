@@ -1,0 +1,22 @@
+flowchart LR
+    S[Zdrojový assembler] --> T[Tokenizace a komentáře]
+    T --> L[1. průchod<br/>návěští + adresy]
+    L --> E[2. průchod<br/>kontrola operandů]
+    E --> B[Encoding instrukce]
+    B --> MC[Strojový kód]
+    MC --> MEM[Paměť programu]
+    MEM --> F[FETCH podle PC]
+    F --> D[Decoder]
+    D --> O[Dekódované operandy]
+    O --> U[Mikrokód instrukce]
+    U --> X[Executor]
+    X --> ST[Registry / ALU / paměť / I/O]
+
+    classDef source fill:#eceff1,stroke:#37474f,stroke-width:2px;
+    classDef assembly fill:#fff3e0,stroke:#e65100,stroke-width:2px;
+    classDef binary fill:#e8f5e9,stroke:#2e7d32,stroke-width:2px;
+    classDef runtime fill:#e1f5fe,stroke:#01579b,stroke-width:2px;
+    class S source;
+    class T,L,E,B assembly;
+    class MC,MEM binary;
+    class F,D,O,U,X,ST runtime;

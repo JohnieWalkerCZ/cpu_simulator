@@ -1,11 +1,20 @@
 #include "imgui_impl_opengl3.h"
 #include "imgui_impl_sdl2.h"
+#include "imgui_internal.h" // DockBuilder for the first-run layout
 #include "ui/ui_common.hpp"
 #include "ui/ui_configurator.hpp"
+#include "ui/web_platform.hpp"
 #include <SDL.h>
-#include <SDL_opengl.h>
 #include <cstdlib>
+#include <filesystem>
+#include <functional>
 #include <iostream>
+#ifdef __EMSCRIPTEN__
+#include <SDL_opengles2.h>
+#include <emscripten.h>
+#else
+#include <SDL_opengl.h>
+#endif
 
 // Graphical CPU configurator: edit a CPU architecture in forms and export
 // it as JSON, or launch the simulator with it directly.
@@ -30,8 +39,14 @@ int main(int argc, char **argv) {
         if (state.settings.ui_scale > 2.0)
             state.settings.ui_scale = 2.0;
     }
-    if (argc >= 2) {
-        if (!state.LoadFromFile(argv[1])) {
+    std::string start_file = argc >= 2 ? argv[1] : "";
+#ifdef __EMSCRIPTEN__
+    // ?config=8bit or ?config=@shared (from the simulator page).
+    if (start_file.empty())
+        start_file = WebPlatform::StartupConfigPath("");
+#endif
+    if (!start_file.empty()) {
+        if (!state.LoadFromFile(start_file)) {
             const std::string message = state.action_msg;
             state.LoadTemplate();
             state.action_msg = message +
@@ -40,16 +55,20 @@ int main(int argc, char **argv) {
     } else {
         state.LoadTemplate();
     }
+#ifdef __EMSCRIPTEN__
+    // The browser has no file dialog: give Save a default name; Save then
+    // offers the file as a download.
+    if (state.path.empty())
+        state.path = "cpu.json";
+#endif
 
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_TIMER) != 0)
         return -1;
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, 0);
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK,
-                        SDL_GL_CONTEXT_PROFILE_CORE);
+    const char *glsl_version = WebPlatform::SetGLAttributes();
     SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
     SDL_Window *window = SDL_CreateWindow(
         "CPU Configurator", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-        1600, 1000, SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE);
+        1600, 1000, SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI);
     SDL_GLContext gl_context = SDL_GL_CreateContext(window);
     SDL_GL_SetSwapInterval(1);
 
@@ -58,14 +77,20 @@ int main(int argc, char **argv) {
     ImGuiIO &io = ImGui::GetIO();
     io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
     io.FontGlobalScale = static_cast<float>(state.settings.ui_scale);
+    // First run (no imgui.ini yet, always in the browser): the configurator
+    // window fills the whole window instead of floating at its default size.
+    bool need_default_layout = !std::filesystem::exists(io.IniFilename);
 
     ImGui_ImplSDL2_InitForOpenGL(window, gl_context);
-    ImGui_ImplOpenGL3_Init("#version 130");
+    ImGui_ImplOpenGL3_Init(glsl_version);
 
     ApplyTheme(state.theme);
     bool done = false;
 
-    while (!done) {
+    std::function<void()> frame = [&]() {
+#ifdef __EMSCRIPTEN__
+        WebPlatform::FollowBrowserWindowSize(window);
+#endif
         SDL_Event event;
         while (SDL_PollEvent(&event)) {
             ImGui_ImplSDL2_ProcessEvent(&event);
@@ -84,18 +109,34 @@ int main(int argc, char **argv) {
         ImGui_ImplSDL2_NewFrame();
         ImGui::NewFrame();
 
-        ImGui::DockSpaceOverViewport(0, ImGui::GetMainViewport());
+        const ImGuiID dockspace = ImGui::DockSpaceOverViewport(0, ImGui::GetMainViewport());
+        if (need_default_layout) {
+            ImGui::DockBuilderDockWindow("CPU Configurator", dockspace);
+            ImGui::DockBuilderFinish(dockspace);
+            need_default_layout = false;
+        }
         UI_Configurator(state);
         if (state.quit_confirmed)
             done = true;
 
         ImGui::Render();
-        glViewport(0, 0, (int)io.DisplaySize.x, (int)io.DisplaySize.y);
+        glViewport(0, 0, (int)(io.DisplaySize.x * io.DisplayFramebufferScale.x),
+                   (int)(io.DisplaySize.y * io.DisplayFramebufferScale.y));
         glClearColor(0.1f, 0.1f, 0.12f, 1.0f);
         glClear(GL_COLOR_BUFFER_BIT);
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
         SDL_GL_SwapWindow(window);
-    }
+    };
+
+#ifdef __EMSCRIPTEN__
+    // The browser drives the loop; this call does not return.
+    emscripten_set_main_loop_arg(
+        [](void *arg) { (*static_cast<std::function<void()> *>(arg))(); }, &frame, 0,
+        true);
+#else
+    while (!done)
+        frame();
+#endif
 
     // Persist settings on a clean shutdown (scale + recent files;
     // loads and saves already persist them on the way).

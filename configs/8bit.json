@@ -111,6 +111,12 @@
         "microcode": [ { "action": "mem_write", "addr": "@addr_reg", "data": "@src" } ]
       },
       {
+        "name": "STOREI",
+        "opcode": 17,
+        "encoding": [17, "src", "address"],
+        "microcode": [ { "action": "mem_write", "addr": "@address", "data": "@src" } ]
+      },
+      {
         "name": "ADD",
         "opcode": 5,
         "encoding": [5, "dest", "src"],

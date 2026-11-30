@@ -1,0 +1,22 @@
+{
+  "title": "Multiply R1 x R2 on the 8-bit CPU",
+  "description": "Inputs: R1 and R2. Put R1 * R2 (mod 256) into R0 and store it at address 0x2000, then HLT.",
+  "config": "../../../configs/8bit.json",
+  "submission": { "program": "solution.asm" },
+  "max_uops": 5000,
+  "tests": [
+    { "name": "5 x 3", "points": 2,
+      "memory": { "0x2000": [255] }, "registers": { "R1": 5, "R2": 3 },
+      "expect": { "registers": { "R0": 15 }, "memory": { "0x2000": [15] } } },
+    { "name": "1 x 1", "points": 1,
+      "memory": { "0x2000": [255] }, "registers": { "R1": 1, "R2": 1 },
+      "expect": { "registers": { "R0": 1 }, "memory": { "0x2000": [1] } } },
+    { "name": "12 x 10", "points": 1,
+      "memory": { "0x2000": [255] }, "registers": { "R1": 12, "R2": 10 },
+      "expect": { "registers": { "R0": "0x78" }, "memory": { "0x2000": ["0x78"] } } },
+    { "name": "7 x 0 within 100 cycles", "points": 2,
+      "memory": { "0x2000": [255] }, "registers": { "R1": 7, "R2": 0 },
+      "expect": { "registers": { "R0": 0 }, "memory": { "0x2000": [0] } },
+      "max_cycles": 100 }
+  ]
+}

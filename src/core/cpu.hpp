@@ -20,6 +20,7 @@ class CPU {
     void reset();
 
     RegisterFile &get_registers() { return regs_; }
+    const RegisterFile &get_registers() const { return regs_; }
     Memory &get_memory() { return mem_; }
     ALU &get_alu() { return alu_; }
     Executor &get_executor() { return executor_; }
@@ -35,6 +36,17 @@ class CPU {
         return dec_peripherals_;
     }
     void trigger_interrupt(int interrupt_id);
+
+    // Full machine state (registers, memory, executor, peripherals) for
+    // stepping back and the execution timeline.
+    struct Snapshot {
+        std::vector<word_t> registers;
+        Memory::Snapshot memory;
+        Executor::ExecutorSnapshot executor;
+        std::vector<DeclarativePeripheral::Snapshot> peripherals;
+    };
+    Snapshot take_snapshot() const;
+    void restore_snapshot(const Snapshot &snapshot);
 
   private:
     Config &cfg_;

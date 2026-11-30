@@ -1,0 +1,239 @@
+{
+  "address_bus": {
+    "width": 8
+  },
+  "alu": {
+    "flags": [
+      {
+        "bit": 0,
+        "name": "Z",
+        "type": "zero"
+      },
+      {
+        "bit": 1,
+        "name": "C",
+        "type": "carry"
+      }
+    ],
+    "operations": [
+      {
+        "code": 0,
+        "expression": "a + b",
+        "flag_rules": {
+          "C": "carry_add",
+          "Z": "result_zero"
+        },
+        "latency": 0,
+        "name": "ADD_OP"
+      },
+      {
+        "code": 1,
+        "expression": "a - b",
+        "flag_rules": {
+          "C": "carry_sub",
+          "Z": "result_zero"
+        },
+        "latency": 1,
+        "name": "SUB_OP"
+      },
+      {
+        "code": 2,
+        "expression": "a * b",
+        "flag_rules": {
+          "Z": "result_zero"
+        },
+        "latency": 1,
+        "name": "MUL_OP"
+      }
+    ]
+  },
+  "data_bus": {
+    "width": 8
+  },
+  "instruction_set": {
+    "instructions": [
+      {
+        "encoding": [
+          0,
+          "dest",
+          "src"
+        ],
+        "microcode": [
+          {
+            "action": "copy",
+            "dest": "@dest",
+            "source": "@src"
+          }
+        ],
+        "name": "MOV",
+        "opcode": 0
+      },
+      {
+        "encoding": [
+          1,
+          "dest",
+          "src"
+        ],
+        "microcode": [
+          {
+            "a": "@dest",
+            "action": "alu",
+            "b": "@src",
+            "op": "ADD_OP",
+            "out": "@dest",
+            "update_flags": "true"
+          }
+        ],
+        "name": "ADD",
+        "opcode": 1
+      },
+      {
+        "encoding": [
+          2,
+          "dest",
+          "src"
+        ],
+        "microcode": [
+          {
+            "a": "@dest",
+            "action": "alu",
+            "b": "@src",
+            "op": "SUB_OP",
+            "out": "@dest",
+            "update_flags": "true"
+          }
+        ],
+        "name": "SUB",
+        "opcode": 2
+      },
+      {
+        "encoding": [
+          3,
+          "dest",
+          "imm8"
+        ],
+        "microcode": [
+          {
+            "action": "copy",
+            "dest": "@dest",
+            "source": "@imm8"
+          }
+        ],
+        "name": "LDI",
+        "opcode": 3
+      },
+      {
+        "encoding": [
+          4,
+          "dest",
+          "imm8"
+        ],
+        "microcode": [
+          {
+            "a": "@dest",
+            "action": "alu",
+            "b": "@imm8",
+            "op": "SUB_OP",
+            "out": "@dest",
+            "update_flags": "true"
+          }
+        ],
+        "name": "SUBI",
+        "opcode": 4
+      },
+      {
+        "encoding": [
+          5,
+          "address"
+        ],
+        "microcode": [
+          {
+            "action": "branch",
+            "condition": "!Z",
+            "target": "@address"
+          }
+        ],
+        "name": "JNZ",
+        "opcode": 5
+      },
+      {
+        "name": "MUL",
+        "opcode": 6,
+        "encoding": [
+          6,
+          "dest",
+          "src"
+        ],
+        "microcode": [
+          {
+            "action": "alu",
+            "op": "MUL_OP",
+            "a": "@dest",
+            "b": "@src",
+            "out": "@dest",
+            "update_flags": "true"
+          }
+        ]
+      },
+      {
+        "encoding": [
+          15
+        ],
+        "microcode": [
+          {
+            "action": "halt"
+          }
+        ],
+        "name": "HLT",
+        "opcode": 15
+      }
+    ]
+  },
+  "memory": {
+    "segments": [],
+    "size": 256
+  },
+  "name": "Mini8 + MUL (assignment)",
+  "registers": {
+    "general_purpose": [
+      {
+        "initial": 0,
+        "name": "A",
+        "width": 8
+      },
+      {
+        "initial": 0,
+        "name": "B",
+        "width": 8
+      },
+      {
+        "initial": 0,
+        "name": "C",
+        "width": 8
+      }
+    ],
+    "special": [
+      {
+        "initial": 0,
+        "name": "PC",
+        "role": "program_counter",
+        "width": 8
+      },
+      {
+        "initial": 0,
+        "name": "FLAGS",
+        "role": "status_flags",
+        "width": 8
+      }
+    ]
+  },
+  "assignment_lock": {
+    "note": "Implement MUL dest, src (dest = dest * src). Change only the MUL microcode and the MUL_OP expression.",
+    "editable_instructions": [
+      "MUL/microcode"
+    ],
+    "editable_alu_operations": [
+      "MUL_OP/expression"
+    ]
+  }
+}
