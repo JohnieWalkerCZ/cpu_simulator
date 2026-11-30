@@ -134,12 +134,18 @@ int main(int argc, char **argv) {
                 gui.asm_status = "Success! Compiled " + std::to_string(machine_code.size()) +
                                  " memory units.";
                 gui.asm_error = false;
+                Tour::S().action_result.clear();
                 return;
             } catch (const std::exception &e) {
                 gui.asm_status = std::string("Sample program does not fit this CPU: ") + e.what();
                 gui.asm_error = true;
             }
         }
+        Tour::S().action_result = Tour::Tr(
+            "Ukázka se na tento procesor nehodí (jeho instrukční sada ji neumí přeložit). "
+            "Napište vlastní program podle tabulky instrukcí vpravo.",
+            "The sample does not fit this CPU (its instruction set cannot assemble it). "
+            "Write your own program using the instruction table on the right.");
     });
 
     // CPU execution runs on a background thread (RunCPUWorkerLoop) so that
