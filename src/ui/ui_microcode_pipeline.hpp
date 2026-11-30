@@ -3,7 +3,7 @@
 #include <string>
 
 inline void UI_MicrocodePipeline(CPU &cpu) {
-    ImGui::Begin("Micro-op Pipeline");
+    ImGui::Begin(I18n::Win("Micro-op Pipeline"));
     auto &executor = cpu.get_executor();
     const auto &current_inst = executor.get_current_inst();
     auto state = executor.get_state();
@@ -11,14 +11,14 @@ inline void UI_MicrocodePipeline(CPU &cpu) {
     auto &reg_defs = reg_file.get_defs();
 
     if (state == ExecutionState::FETCH) {
-        ImGui::TextDisabled("State: FETCH NEXT...");
+        ImGui::TextDisabled(T("State: FETCH NEXT..."));
     } else if (state == ExecutionState::DECODE) {
-        ImGui::Text("Status: Decoding Instruction...");
-        ImGui::TextColored(ImVec4(0.4f, 0.7f, 1.0f, 1.0f), "Raw Bits: 0x%s",
+        ImGui::Text(T("Status: Decoding Instruction..."));
+        ImGui::TextColored(ImVec4(0.4f, 0.7f, 1.0f, 1.0f), T("Raw Bits: 0x%s"),
                            word_to_hex_string(current_inst.raw_bits, 128)
                                .c_str());
         ImGui::Separator();
-        ImGui::TextDisabled("Identifying opcode and operands...");
+        ImGui::TextDisabled(T("Identifying opcode and operands..."));
     } else {
         const Instruction *inst_def = nullptr;
         for (const auto &ins : cpu.get_config().instructions) {
@@ -29,11 +29,11 @@ inline void UI_MicrocodePipeline(CPU &cpu) {
         }
 
         if (inst_def) {
-            ImGui::Text("Instruction: %s (0x%s)", inst_def->name.c_str(),
+            ImGui::Text(T("Instruction: %s (0x%s)"), inst_def->name.c_str(),
                         word_to_hex_string(current_inst.opcode,
                                            cpu.get_config().opcode_width).c_str());
             ImGui::TextDisabled(
-                "Raw: 0x%s",
+                T("Raw: 0x%s"),
                 word_to_hex_string(current_inst.raw_bits,
                                    current_inst.length_bytes * 8)
                     .c_str());
@@ -53,7 +53,7 @@ inline void UI_MicrocodePipeline(CPU &cpu) {
                 mode_color = ImVec4(0.4f, 0.7f, 1.0f, 1.0f);
             }
 
-            ImGui::Text("Latency Mode: ");
+            ImGui::Text(T("Latency Mode: "));
             ImGui::SameLine();
             ImGui::TextColored(mode_color, "%s", mode_str.c_str());
 
@@ -62,10 +62,10 @@ inline void UI_MicrocodePipeline(CPU &cpu) {
                 int tgt_cyc = inst_def->execution_latency;
 
                 if (inst_def->latency_mode == LatencyMode::ADDITIVE) {
-                    ImGui::Text("Execution Stall Progress: ");
+                    ImGui::Text(T("Execution Stall Progress: "));
                     ImGui::SameLine();
                     ImGui::TextColored(ImVec4(0.8f, 0.8f, 0.8f, 1.0f),
-                                       "%d Added Cycle(s) Pending", tgt_cyc);
+                                       T("%d Added Cycle(s) Pending"), tgt_cyc);
                 } else {
                     float progress = (tgt_cyc > 0)
                                          ? (static_cast<float>(curr_cyc) /
@@ -78,13 +78,13 @@ inline void UI_MicrocodePipeline(CPU &cpu) {
                     snprintf(progress_label, sizeof(progress_label),
                              "%d / %d Cycles", curr_cyc, tgt_cyc);
 
-                    ImGui::Text("Execution Phase: ");
+                    ImGui::Text(T("Execution Phase: "));
                     ImGui::SameLine();
                     ImGui::ProgressBar(progress, ImVec2(-1.0f, 0.0f),
                                        progress_label);
                 }
             } else {
-                ImGui::TextDisabled("Execution Target: Dynamic duration");
+                ImGui::TextDisabled(T("Execution Target: Dynamic duration"));
             }
             ImGui::Separator();
 
@@ -133,7 +133,7 @@ inline void UI_MicrocodePipeline(CPU &cpu) {
                     int latency = executor.get_current_uop_latency();
                     if (latency > 1) {
                         ImGui::TextColored(
-                            ImVec4(1.0f, 0.5f, 0.0f, 1.0f), "(Cycle %d/%d)",
+                            ImVec4(1.0f, 0.5f, 0.0f, 1.0f), T("(Cycle %d/%d)"),
                             executor.get_current_uop_cycles() + 1, latency);
                         ImGui::SameLine();
                     }
@@ -143,7 +143,7 @@ inline void UI_MicrocodePipeline(CPU &cpu) {
                 }
             }
         } else {
-            ImGui::TextColored(ImVec4(1, 0, 0, 1), "Unknown Opcode: 0x%02X",
+            ImGui::TextColored(ImVec4(1, 0, 0, 1), T("Unknown Opcode: 0x%02X"),
                                current_inst.opcode);
         }
     }

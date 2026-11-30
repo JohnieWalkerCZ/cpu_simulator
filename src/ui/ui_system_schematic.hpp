@@ -219,7 +219,7 @@ inline std::string InstructionText(const DecodedInstruction &inst,
 
 inline void UI_SystemSchematic(CPU &cpu, GUIState &gui) {
     using namespace Schematic;
-    ImGui::Begin("System Schematic", nullptr,
+    ImGui::Begin(I18n::Win("System Schematic"), nullptr,
                  ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
     // Scrollable canvas; the mouse wheel zooms instead of scrolling.
     ImGui::BeginChild("SchematicCanvas", ImVec2(0, 0), false,
@@ -797,7 +797,7 @@ inline void UI_SystemSchematic(CPU &cpu, GUIState &gui) {
         ImGui::SetCursorScreenPos(v.P(x, y));
         if (ImGui::InvisibleButton(id, ImVec2(std::max(v.S(w), 1.0f),
                                               std::max(v.S(hgt), 1.0f))))
-            ImGui::SetWindowFocus(panel);
+            ImGui::SetWindowFocus(I18n::WinId(panel));
         if (ImGui::IsItemHovered())
             ImGui::SetTooltip("%s", tip);
     };
@@ -842,11 +842,11 @@ inline void UI_SystemSchematic(CPU &cpu, GUIState &gui) {
         overlay->AddText(ImVec2(controls_x, y - ImGui::GetFontSize() / 2.0f),
                          IM_COL32(160, 160, 160, 255), zoom_text);
         ImGui::SetCursorScreenPos(ImVec2(controls_x + zoom_w + 8.0f, win.y + 3.0f));
-        if (ImGui::SmallButton("Fit"))
+        if (ImGui::SmallButton(T("Fit")))
             fit_to_view(3.0f, 0.3f);
         if (ImGui::IsItemHovered())
-            ImGui::SetTooltip("Fit the whole diagram into the window.\n"
-                              "Mouse wheel zooms, right-drag pans.");
+            ImGui::SetTooltip(T("Fit the whole diagram into the window.\n"
+                              "Mouse wheel zooms, right-drag pans."));
         ImGui::SameLine();
         if (ImGui::SmallButton("1:1")) {
             gui.zoom = 1.0f;

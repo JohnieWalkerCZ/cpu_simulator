@@ -13,6 +13,9 @@
 #include <csignal>
 #include <unistd.h>
 #endif
+#ifdef __APPLE__
+#include <libproc.h> // proc_pidpath: macOS has no /proc
+#endif
 
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
@@ -103,6 +106,12 @@ static std::string ProcessImageName(long pid) {
         name = std::filesystem::path(std::string(buf, size)).filename().string();
     CloseHandle(process);
     return name;
+#elif defined(__APPLE__)
+    char buf[PROC_PIDPATHINFO_MAXSIZE];
+    const int length = proc_pidpath(static_cast<int>(pid), buf, sizeof(buf));
+    if (length <= 0)
+        return "";
+    return std::filesystem::path(std::string(buf, static_cast<size_t>(length))).filename().string();
 #else
     std::error_code ec;
     std::string path =

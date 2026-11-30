@@ -263,6 +263,12 @@ add_executable(test_app_launcher
 target_link_libraries(test_app_launcher PRIVATE cpu_core SDL2::SDL2)
 add_test(NAME test_app_launcher COMMAND test_app_launcher)
 
+add_executable(test_i18n
+    tests/test_i18n.cpp
+)
+target_link_libraries(test_i18n PRIVATE cpu_core imgui SDL2::SDL2)
+add_test(NAME test_i18n COMMAND test_i18n)
+
 add_executable(test_duplicate
     tests/test_duplicate.cpp
 )

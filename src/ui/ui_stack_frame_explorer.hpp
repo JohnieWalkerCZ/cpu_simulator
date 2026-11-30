@@ -3,7 +3,7 @@
 #include <algorithm>
 
 inline void UI_StackFrameExplorer(CPU &cpu, GUIState &gui) {
-    ImGui::Begin("Stack Frame Explorer");
+    ImGui::Begin(I18n::Win("Stack Frame Explorer"));
 
     auto &regs = cpu.get_registers();
     auto &mem = cpu.get_memory();
@@ -16,7 +16,7 @@ inline void UI_StackFrameExplorer(CPU &cpu, GUIState &gui) {
 
     if (sp_idx == -1) {
         ImGui::TextWrapped(
-            "This architecture has no stack pointer register defined.");
+            T("This architecture has no stack pointer register defined."));
         ImGui::End();
         return;
     }
@@ -24,9 +24,9 @@ inline void UI_StackFrameExplorer(CPU &cpu, GUIState &gui) {
     word_t sp = regs.read(sp_idx);
     auto &sf = gui.stack_frames;
 
-    ImGui::Text("SP = %s", FormatHexValue(sp, addr_width).c_str());
+    ImGui::Text(T("SP = %s"), FormatHexValue(sp, addr_width).c_str());
     ImGui::SameLine();
-    ImGui::TextDisabled("   Depth: %zu frame(s)", sf.frame_boundaries.size());
+    ImGui::TextDisabled(T("   Depth: %zu frame(s)"), sf.frame_boundaries.size());
 
     const MemorySegmentDef *stack_seg = nullptr;
     for (const auto &seg : config.memory_segments) {
@@ -38,17 +38,17 @@ inline void UI_StackFrameExplorer(CPU &cpu, GUIState &gui) {
 
     if (stack_seg) {
         ImGui::TextDisabled(
-            "Segment '%s': %s - %s", stack_seg->name.c_str(),
+            T("Segment '%s': %s - %s"), stack_seg->name.c_str(),
             FormatHexValue(stack_seg->start, addr_width).c_str(),
             FormatHexValue(stack_seg->end, addr_width).c_str());
     } else {
         ImGui::TextColored(ImVec4(1.0f, 0.6f, 0.2f, 1.0f),
-                           "Warning: SP is outside any defined memory segment.");
+                           T("Warning: SP is outside any defined memory segment."));
     }
     ImGui::Separator();
 
     if (sp >= mem.size()) {
-        ImGui::TextWrapped("SP (%s) is outside addressable memory.",
+        ImGui::TextWrapped(T("SP (%s) is outside addressable memory."),
                            FormatHexValue(sp, addr_width).c_str());
         ImGui::End();
         return;
@@ -84,7 +84,7 @@ inline void UI_StackFrameExplorer(CPU &cpu, GUIState &gui) {
                addr == boundaries[boundary_idx]) {
             ImGui::Separator();
             ImGui::TextDisabled(
-                "-- frame boundary @ %s --",
+                T("-- frame boundary @ %s --"),
                 FormatHexValue(boundaries[boundary_idx], addr_width).c_str());
             frame_top = boundaries[boundary_idx];
             boundary_idx++;
@@ -105,11 +105,11 @@ inline void UI_StackFrameExplorer(CPU &cpu, GUIState &gui) {
         if (is_sp) {
             ImGui::PopStyleColor();
             ImGui::SameLine();
-            ImGui::TextDisabled("<- SP");
+            ImGui::TextDisabled(T("<- SP"));
         }
 
         if (ImGui::IsItemHovered()) {
-            ImGui::SetTooltip("Address: %s\nByte: %s (%u)\nFrame offset: +%s",
+            ImGui::SetTooltip(T("Address: %s\nByte: %s (%u)\nFrame offset: +%s"),
                               FormatHexValue(addr, addr_width).c_str(),
                               FormatHexValue(val, 8).c_str(), val,
                               word_to_dec_string(offset).c_str());

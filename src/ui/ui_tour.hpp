@@ -12,8 +12,8 @@
 
 #include "imgui.h"
 #include "imgui_internal.h"
+#include "i18n.hpp"
 #include "tour_progress.hpp"
-#include "web_platform.hpp"
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -45,7 +45,6 @@ struct Step {
 struct State {
     std::vector<Step> steps;
     std::string id;
-    TourProgress progress;
     bool active = false;
     int index = 0;
     int entered_index = -1; // step whose "on enter" work has run
@@ -62,55 +61,10 @@ inline State &S() {
     return state;
 }
 
-// ---- persistence --------------------------------------------------------
+// ---- language / progress live in i18n.hpp (shared with the whole UI) -------
 
-inline std::string StoragePath() {
-    const char *home = std::getenv("HOME");
-    if (!home)
-        home = std::getenv("USERPROFILE");
-    return std::string(home ? home : ".") + "/.config/cpu_sandbox/tour.txt";
-}
-
-inline std::string LoadRaw() {
-#ifdef __EMSCRIPTEN__
-    return WebPlatform::StorageGet("cpu_sandbox_tour");
-#else
-    std::ifstream in(StoragePath());
-    std::ostringstream text;
-    text << in.rdbuf();
-    return text.str();
-#endif
-}
-
-inline void SaveProgress() {
-    const std::string text = SerializeTourProgress(S().progress);
-#ifdef __EMSCRIPTEN__
-    WebPlatform::StorageSet("cpu_sandbox_tour", text);
-#else
-    const std::filesystem::path path(StoragePath());
-    std::error_code ec;
-    std::filesystem::create_directories(path.parent_path(), ec);
-    std::ofstream(path, std::ios::trunc) << text;
-#endif
-}
-
-inline std::string Locale() {
-#ifdef __EMSCRIPTEN__
-    return WebPlatform::BrowserLanguage();
-#else
-    for (const char *name : {"LC_ALL", "LC_MESSAGES", "LANG"}) {
-        const char *value = std::getenv(name);
-        if (value && *value)
-            return value;
-    }
-    return "";
-#endif
-}
-
-inline bool English() {
-    const TourProgress &p = S().progress;
-    return p.has_lang ? p.english : TourDefaultEnglish(Locale());
-}
+inline bool English() { return I18n::English(); }
+inline void SaveProgress() { I18n::SaveProgress(I18n::Progress()); }
 
 inline const char *Pick(const Text &t) { return English() ? t.en : t.cs; }
 inline const char *Tr(const char *cs, const char *en) { return English() ? en : cs; }
@@ -127,7 +81,7 @@ inline void Start() {
 inline void Finish() {
     State &s = S();
     s.active = false;
-    s.progress.done.insert(s.id); // skipping counts: it must not nag again
+    I18n::Progress().done.insert(s.id); // skipping counts: it must not nag again
     SaveProgress();
 }
 
@@ -141,12 +95,12 @@ inline void Init(const std::string &id, std::vector<Step> steps,
     s.steps = std::move(steps);
     s.on_tab = std::move(on_tab);
     s.on_action = std::move(on_action);
-    s.progress = ParseTourProgress(LoadRaw());
+    I18n::Init();
     bool requested = false;
 #ifdef __EMSCRIPTEN__
     requested = WebPlatform::TourRequestedByUrl();
 #endif
-    if (requested || !s.progress.is_done(id))
+    if (requested || !I18n::Progress().is_done(id))
         Start();
 }
 
@@ -184,7 +138,7 @@ inline bool TargetRect(const Step &step, ImRect &out) {
         out = it->second;
         return true;
     }
-    const ImGuiWindow *w = ImGui::FindWindowByName(step.target);
+    const ImGuiWindow *w = ImGui::FindWindowByName(I18n::WinId(step.target));
     if (!w || !w->Active || w->Hidden || (w->DockIsActive && !w->DockTabIsVisible))
         return false;
     out = w->Rect();
@@ -232,7 +186,7 @@ inline void Draw() {
         if (step.tab && s.on_tab)
             s.on_tab(step.tab);
         if (step.target && step.target[0] != '#')
-            ImGui::SetWindowFocus(step.target); // select its dock tab
+            ImGui::SetWindowFocus(I18n::WinId(step.target)); // select its dock tab
     }
 
     ImGuiViewport *viewport = ImGui::GetMainViewport();
@@ -296,15 +250,11 @@ inline void Draw() {
     ImGui::SameLine(width - font * 5.6f);
     const bool en = English();
     if (ImGui::SmallButton(en ? "CS" : "[CS]") && en) {
-        s.progress.has_lang = true;
-        s.progress.english = false;
-        SaveProgress();
+        I18n::SetEnglish(false);
     }
     ImGui::SameLine();
     if (ImGui::SmallButton(en ? "[EN]" : "EN") && !en) {
-        s.progress.has_lang = true;
-        s.progress.english = true;
-        SaveProgress();
+        I18n::SetEnglish(true);
     }
 
     ImGui::PushTextWrapPos(width - 28.0f);

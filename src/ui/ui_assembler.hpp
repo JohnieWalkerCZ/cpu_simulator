@@ -3,7 +3,7 @@
 #include "ui_common.hpp"
 
 inline void UI_Assembler(CPU &cpu, GUIState &gui, PeripheralsState &p_state) {
-    ImGui::Begin("Live Assembler");
+    ImGui::Begin(I18n::Win("Live Assembler"));
 
     if (ImGui::BeginTable("AssemblerLayout", 2,
                           ImGuiTableFlags_BordersInnerV |
@@ -12,13 +12,13 @@ inline void UI_Assembler(CPU &cpu, GUIState &gui, PeripheralsState &p_state) {
         ImGui::TableNextRow();
         ImGui::TableSetColumnIndex(0);
 
-        ImGui::TextDisabled("Write custom ISA assembly here:");
+        ImGui::TextDisabled(T("Write custom ISA assembly here:"));
         ImGui::InputTextMultiline(
             "##source", gui.asm_source, sizeof(gui.asm_source),
             ImVec2(-1.0f, ImGui::GetTextLineHeight() * 40),
             ImGuiInputTextFlags_AllowTabInput);
 
-        if (ImGui::Button("Assemble & Load Program", ImVec2(-1.0f, 30))) {
+        if (ImGui::Button(T("Assemble & Load Program"), ImVec2(-1.0f, 30))) {
             try {
                 Assembler assembler(cpu.get_config());
                 auto machine_code =
@@ -48,15 +48,15 @@ inline void UI_Assembler(CPU &cpu, GUIState &gui, PeripheralsState &p_state) {
         }
 
         ImGui::TableSetColumnIndex(1);
-        ImGui::Text("Architecture Reference Guide");
+        ImGui::Text(T("Architecture Reference Guide"));
         ImGui::Separator();
 
-        ImGui::TextDisabled("Assembler Directives:");
-        ImGui::BulletText(".equ NAME, VALUE   - define a named constant");
-        ImGui::BulletText(".db v1, v2, ...    - emit raw bytes");
-        ImGui::BulletText(".dw v1, v2, ...    - emit 16-bit words");
-        ImGui::BulletText(".ascii \"text\"      - emit ASCII bytes (no "
-                          "terminator)");
+        ImGui::TextDisabled(T("Assembler Directives:"));
+        ImGui::BulletText(T(".equ NAME, VALUE   - define a named constant"));
+        ImGui::BulletText(T(".db v1, v2, ...    - emit raw bytes"));
+        ImGui::BulletText(T(".dw v1, v2, ...    - emit 16-bit words"));
+        ImGui::BulletText(T(".ascii \"text\"      - emit ASCII bytes (no "
+                          "terminator)"));
         ImGui::Separator();
 
         ImGui::BeginChild("InstGuideScroll", ImVec2(0, 0), false,
@@ -65,9 +65,9 @@ inline void UI_Assembler(CPU &cpu, GUIState &gui, PeripheralsState &p_state) {
         if (ImGui::BeginTable("InstTable", 2,
                               ImGuiTableFlags_Borders |
                                   ImGuiTableFlags_RowBg)) {
-            ImGui::TableSetupColumn("Mnemonic",
+            ImGui::TableSetupColumn(T("Mnemonic"),
                                     ImGuiTableColumnFlags_WidthFixed, 60.0f);
-            ImGui::TableSetupColumn("Operands");
+            ImGui::TableSetupColumn(T("Operands"));
             ImGui::TableHeadersRow();
 
             for (const auto &inst : cpu.get_config().instructions) {

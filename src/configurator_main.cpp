@@ -2,6 +2,7 @@
 #include "imgui_impl_sdl2.h"
 #include "imgui_internal.h" // DockBuilder for the first-run layout
 #include "ui/app_launcher.hpp"
+#include "ui/i18n.hpp"
 #include "ui/font_czech.hpp"
 #include "ui/tour_steps.hpp"
 #include "ui/ui_common.hpp"
@@ -10,6 +11,8 @@
 #include <SDL.h>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
+#include <sstream>
 #include <functional>
 #include <iostream>
 #ifdef __EMSCRIPTEN__
@@ -88,7 +91,14 @@ int main(int argc, char **argv) {
     io.FontGlobalScale = static_cast<float>(state.settings.ui_scale);
     // First run (no imgui.ini yet, always in the browser): the configurator
     // window fills the whole window instead of floating at its default size.
+    I18n::Init();
     bool need_default_layout = !std::filesystem::exists(io.IniFilename);
+    if (!need_default_layout) {
+        std::ifstream ini(io.IniFilename);
+        std::stringstream text;
+        text << ini.rdbuf();
+        need_default_layout = text.str().find("###") == std::string::npos;
+    }
 
     ImGui_ImplSDL2_InitForOpenGL(window, gl_context);
     ImGui_ImplOpenGL3_Init(glsl_version);
@@ -122,7 +132,7 @@ int main(int argc, char **argv) {
 
         const ImGuiID dockspace = ImGui::DockSpaceOverViewport(0, ImGui::GetMainViewport());
         if (need_default_layout) {
-            ImGui::DockBuilderDockWindow("CPU Configurator", dockspace);
+            ImGui::DockBuilderDockWindow(I18n::WinId("CPU Configurator"), dockspace);
             ImGui::DockBuilderFinish(dockspace);
             need_default_layout = false;
         }
