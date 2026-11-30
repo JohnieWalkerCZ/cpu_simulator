@@ -34,6 +34,10 @@ if(EMSCRIPTEN)
         INTERFACE_COMPILE_OPTIONS "-sUSE_SDL=2"
         INTERFACE_LINK_OPTIONS "-sUSE_SDL=2")
     set(OPENGL_LIBRARIES "")
+    # The UI catches assembler / config errors (throw + catch). Without this
+    # Emscripten aborts the whole page on the first thrown exception.
+    add_compile_options(-fexceptions)
+    add_link_options(-fexceptions)
 else()
 find_package(SDL2 REQUIRED)
 find_package(OpenGL REQUIRED)

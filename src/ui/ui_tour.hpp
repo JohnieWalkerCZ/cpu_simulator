@@ -51,6 +51,7 @@ struct State {
     int entered_index = -1; // step whose "on enter" work has run
     int warmup_frames = 0;  // windows need a frame or two before they have a rect
     ImVec2 bubble_size = ImVec2(0, 0);
+    std::string action_result; // host's feedback for the step's action button
     std::map<std::string, ImRect> anchors;
     std::function<void(const char *tab)> on_tab;
     std::function<void(Action)> on_action;
@@ -227,6 +228,7 @@ inline void Draw() {
 
     if (s.entered_index != s.index) { // once per step
         s.entered_index = s.index;
+        s.action_result.clear();
         if (step.tab && s.on_tab)
             s.on_tab(step.tab);
         if (step.target && step.target[0] != '#')
@@ -315,6 +317,11 @@ inline void Draw() {
         ImGui::Spacing();
         if (ImGui::Button(Tr("Vložit a nahrát ukázkový program", "Load a sample program")))
             s.on_action(step.action);
+        if (!s.action_result.empty()) {
+            ImGui::PushTextWrapPos(width - 28.0f);
+            ImGui::TextColored(ImVec4(1.0f, 0.5f, 0.4f, 1.0f), "%s", s.action_result.c_str());
+            ImGui::PopTextWrapPos();
+        }
     }
 
     ImGui::Spacing();
