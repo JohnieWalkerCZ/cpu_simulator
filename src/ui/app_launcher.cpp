@@ -164,6 +164,45 @@ void RegisterInstance(const std::string &exe_name) {
 #endif
 }
 
+void SetUnsavedChanges(bool dirty) {
+#ifdef __EMSCRIPTEN__
+    (void)dirty;
+#else
+    if (g_registered_pid_file.empty())
+        return;
+    std::ofstream(g_registered_pid_file, std::ios::trunc)
+        << OwnPid() << '\n' << (dirty ? "dirty\n" : "");
+#endif
+}
+
+// True when `exe_name` has a live instance recorded in `dir` (the same check
+// TerminatePrevious applies); `pid` receives it.
+#ifndef __EMSCRIPTEN__
+static bool RecordedInstance(const std::string &exe_name, const std::filesystem::path &dir,
+                             long &pid, bool &dirty) {
+    std::ifstream in(PidFile(exe_name, dir));
+    std::string flag;
+    pid = 0;
+    if (!(in >> pid) || pid <= 0 || pid == OwnPid())
+        return false;
+    in >> flag;
+    dirty = flag == "dirty";
+    return ProcessImageName(pid) == ExeFileName(exe_name);
+}
+#endif
+
+bool PreviousHasUnsavedChanges(const std::string &exe_name, const std::filesystem::path &dir) {
+#ifdef __EMSCRIPTEN__
+    (void)exe_name;
+    (void)dir;
+    return false;
+#else
+    long pid = 0;
+    bool dirty = false;
+    return RecordedInstance(exe_name, dir, pid, dirty) && dirty;
+#endif
+}
+
 bool TerminatePrevious(const std::string &exe_name, const std::filesystem::path &dir) {
 #ifdef __EMSCRIPTEN__
     (void)exe_name;
@@ -223,6 +262,19 @@ bool LaunchSiblingApp(const char *argv0, const std::string &exe_name,
                   exe_name + ".";
         return false;
     }
+    // Warn once before throwing away unsaved work; the same call again confirms.
+    static std::string warned_for;
+    const bool unsaved = PreviousHasUnsavedChanges(exe_name, InstanceDir());
+    if (!unsaved)
+        warned_for.clear(); // a later dirty window must warn again
+    if (unsaved && warned_for != exe_name) {
+        warned_for = exe_name;
+        message = "The open " + exe_name +
+                  " has unsaved changes that would be lost. Save them there first, "
+                  "or click again to replace it anyway.";
+        return false;
+    }
+    warned_for.clear();
     const bool replaced = TerminatePrevious(exe_name, InstanceDir());
     std::error_code ec;
     std::filesystem::path abs_config =

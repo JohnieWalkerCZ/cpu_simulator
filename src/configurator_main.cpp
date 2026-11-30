@@ -127,13 +127,15 @@ int main(int argc, char **argv) {
             need_default_layout = false;
         }
         UI_Configurator(state);
-#ifdef __EMSCRIPTEN__
         static bool reported_dirty = false;
         if (state.dirty != reported_dirty) {
             reported_dirty = state.dirty;
+#ifdef __EMSCRIPTEN__
             WebPlatform::SetUnsavedChanges(reported_dirty);
-        }
+#else
+            AppLauncher::SetUnsavedChanges(reported_dirty);
 #endif
+        }
         Tour::Draw();
         if (state.quit_confirmed)
             done = true;
