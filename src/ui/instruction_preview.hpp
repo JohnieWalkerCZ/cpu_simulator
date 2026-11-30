@@ -25,6 +25,7 @@
 //     repeat those same complaints, so the panel showed each problem
 //     twice.
 
+#include "i18n.hpp"
 #include <algorithm>
 #include <functional>
 #include <nlohmann/json.hpp>
@@ -127,17 +128,17 @@ inline std::string EffectiveLatencyMode(const std::string &raw, int latency) {
 
 inline std::string ModeExplanation(const std::string &effective_mode) {
     if (effective_mode == "strict")
-        return "Strict: exactly the instruction latency in cycles. "
-               "Micro-ops are compressed into fewer cycles or padded to "
-               "fill the window.";
+        return T("Strict: exactly the instruction latency in cycles. "
+                 "Micro-ops are compressed into fewer cycles or padded to "
+                 "fill the window.");
     if (effective_mode == "bottleneck")
-        return "Bottleneck: the slower of the instruction latency and the "
-               "micro-op latencies wins.";
+        return T("Bottleneck: the slower of the instruction latency and the "
+                 "micro-op latencies wins.");
     if (effective_mode == "additive")
-        return "Additive: the micro-ops run first, then the instruction "
-               "latency is added as extra cycles on top.";
-    return "Dynamic: one micro-op per cycle; an ALU micro-op stalls for "
-           "its operation's latency. The instruction latency is ignored.";
+        return T("Additive: the micro-ops run first, then the instruction "
+                 "latency is added as extra cycles on top.");
+    return T("Dynamic: one micro-op per cycle; an ALU micro-op stalls for "
+             "its operation's latency. The instruction latency is ignored.");
 }
 
 struct UopPreview {
@@ -201,15 +202,15 @@ inline Preview Build(const nlohmann::json &doc, const nlohmann::json &inst) {
     // fix, by ConfigDiagnostics::DiagnoseInstruction.
     if (pv.latency <= 0)
         pv.warnings.push_back(
-            "No instruction latency is set, so the latency mode is "
-            "ignored and the loader forces dynamic mode.");
+            T("No instruction latency is set, so the latency mode is "
+              "ignored and the loader forces dynamic mode."));
     else if (pv.mode_raw != pv.mode_effective &&
              pv.mode_raw != "fixed" && pv.mode_raw != "max")
         pv.warnings.push_back(
-            "The loader maps latency mode '" + pv.mode_raw +
-            "' to '" + pv.mode_effective +
-            "' when a latency is set (only strict/fixed, "
-            "bottleneck/max and additive are honoured as written).");
+            Tf("The loader maps latency mode '{}' to '{}' when a latency is "
+               "set (only strict/fixed, bottleneck/max and additive are "
+               "honoured as written).",
+               pv.mode_raw, pv.mode_effective));
 
     if (inst.contains("microcode") && inst["microcode"].is_array()) {
         for (const auto &uop : inst["microcode"]) {
@@ -241,7 +242,7 @@ inline Preview Build(const nlohmann::json &doc, const nlohmann::json &inst) {
                 up.summary = call + " -> " + Arg(uop, "out");
                 if (Arg(uop, "update_flags") == "true") {
                     up.outputs.push_back("FLAGS");
-                    up.summary += "  [updates FLAGS]";
+                    up.summary += "  [" + std::string(T("updates FLAGS")) + "]";
                 }
             } else if (up.action == "mem_read") {
                 up.inputs = {"addr = " + Arg(uop, "addr")};
@@ -287,16 +288,16 @@ inline Preview Build(const nlohmann::json &doc, const nlohmann::json &inst) {
                 up.inputs.push_back("target = " + Arg(uop, "target"));
                 up.outputs = {"PC"};
                 if (HasArg(uop, "condition"))
-                    up.summary = "if " + Arg(uop, "condition") + " then PC = " +
-                                 Arg(uop, "target");
+                    up.summary = Tf("if {} then PC = {}", Arg(uop, "condition"),
+                                    Arg(uop, "target"));
                 else
                     up.summary = "PC = " + Arg(uop, "target");
                 if (Arg(uop, "relative") == "true")
-                    up.summary += "  (relative)";
+                    up.summary += "  (" + std::string(T("relative")) + ")";
             } else if (up.action == "halt") {
-                up.summary = "halt: stop the CPU";
+                up.summary = T("halt: stop the CPU");
             } else {
-                up.summary = "unknown action '" + up.action + "'";
+                up.summary = Tf("unknown action '{}'", up.action);
             }
             pv.uop_latency_sum += up.latency;
             pv.uops.push_back(std::move(up));
@@ -307,26 +308,21 @@ inline Preview Build(const nlohmann::json &doc, const nlohmann::json &inst) {
     const int lat = pv.latency;
     if (pv.mode_effective == "strict") {
         pv.effective_cycles = lat;
-        pv.effective_explanation = "strict: exactly " +
-                                   std::to_string(lat) + " cycles";
+        pv.effective_explanation = Tf("strict: exactly {} cycles", lat);
     } else if (pv.mode_effective == "bottleneck") {
         pv.effective_cycles = std::max(lat, sum);
-        pv.effective_explanation = "bottleneck: max(" +
-                                   std::to_string(lat) + ", " +
-                                   std::to_string(sum) + ") = " +
-                                   std::to_string(pv.effective_cycles) +
-                                   " cycles";
+        pv.effective_explanation = Tf("bottleneck: max({}, {}) = {} cycles",
+                                      lat, sum, pv.effective_cycles);
     } else if (pv.mode_effective == "additive") {
         pv.effective_cycles = sum + lat;
         pv.effective_explanation =
-            "additive: " + std::to_string(sum) + " (micro-ops) + " +
-            std::to_string(lat) + " (latency) = " +
-            std::to_string(pv.effective_cycles) + " cycles";
+            Tf("additive: {} (micro-ops) + {} (latency) = {} cycles", sum, lat,
+               pv.effective_cycles);
     } else {
         pv.effective_cycles = sum;
         pv.effective_explanation =
-            "dynamic: " + std::to_string(sum) +
-            " cycles of micro-ops (instruction latency ignored)";
+            Tf("dynamic: {} cycles of micro-ops (instruction latency ignored)",
+               sum);
     }
     return pv;
 }

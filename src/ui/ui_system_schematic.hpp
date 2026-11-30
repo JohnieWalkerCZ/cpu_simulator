@@ -425,10 +425,11 @@ inline void UI_SystemSchematic(CPU &cpu, GUIState &gui) {
     line(lane_x0, abus_y, lane_x1, abus_y, Mix(pal.wire, pal.abus, 0.35f), v.S(3));
     line(lane_x0, dbus_y, lane_x1, dbus_y, Mix(pal.wire, pal.dbus, 0.35f), v.S(3));
     // Labels sit at the right end, clear of the register risers and capsules.
-    Text(dl, v, lane_x1 - 2 - TextW("ADDRESS BUS", 0.75f), abus_y - 15,
-         Mix(pal.text_dim, pal.abus, 0.5f), "ADDRESS BUS", 0.75f);
-    Text(dl, v, lane_x1 - 2 - TextW("DATA BUS", 0.75f), dbus_y + 4,
-         Mix(pal.text_dim, pal.dbus, 0.5f), "DATA BUS", 0.75f);
+    const char *abus_label = T("ADDRESS BUS"), *dbus_label = T("DATA BUS");
+    Text(dl, v, lane_x1 - 2 - TextW(abus_label, 0.75f), abus_y - 15,
+         Mix(pal.text_dim, pal.abus, 0.5f), abus_label, 0.75f);
+    Text(dl, v, lane_x1 - 2 - TextW(dbus_label, 0.75f), dbus_y + 4,
+         Mix(pal.text_dim, pal.dbus, 0.5f), dbus_label, 0.75f);
     line(mem_atap, dmem_y + dmem_h, mem_atap, abus_y, pal.wire, wire_w);
     line(mem_dtap, dmem_y + dmem_h, mem_dtap, dbus_y, pal.wire, wire_w);
     if (per_n > 0) {
@@ -463,7 +464,7 @@ inline void UI_SystemSchematic(CPU &cpu, GUIState &gui) {
     // ===================== 2. Blocks =====================
     // Control unit: phase pipeline, current instruction, current micro-op.
     {
-        Panel(dl, v, cu_x, cu_y, cu_w, cu_h, "CONTROL UNIT",
+        Panel(dl, v, cu_x, cu_y, cu_w, cu_h, T("CONTROL UNIT"),
               halted ? pal.halt : Mix(pal.border, pal.ibus, h.ir_bus * 0.6f), pal,
               halted ? 0.6f + 0.4f * std::sin(ticks * 5.0f) : 0.0f);
         const char *phases[] = {"FETCH", "DECODE", "EXECUTE", "DONE"};
@@ -489,40 +490,40 @@ inline void UI_SystemSchematic(CPU &cpu, GUIState &gui) {
         const float info_x = px + 28;
         std::string instr;
         if (halted)
-            instr = "HALTED";
+            instr = T("HALTED");
         else if (state == ExecutionState::DECODE)
-            instr = "decode @ " + FormatHexValue(regs.get_pc(), config.addr_width);
+            instr = Tf("decode @ {}", FormatHexValue(regs.get_pc(), config.addr_width));
         else if (fetching || !inst.is_valid)
-            instr = "fetch @ " + FormatHexValue(regs.get_pc(), config.addr_width);
+            instr = Tf("fetch @ {}", FormatHexValue(regs.get_pc(), config.addr_width));
         else
             instr = InstructionText(inst, regs, config.data_width, config.addr_width);
         Text(dl, v, info_x, cu_y + 26, halted ? pal.halt : pal.text, instr, 1.15f);
         std::string sub;
         if (uop) {
-            sub = "uop " + std::to_string(exec.get_current_uop_index() + 1) + "/" +
-                  std::to_string(uop_count) + ": " + uop->action;
+            sub = Tf("uop {}/{}: {}", exec.get_current_uop_index() + 1, uop_count,
+                     uop->action);
             if (uop->args.count("op"))
                 sub += " " + uop->args.at("op");
             if (action == "branch")
-                sub += h.branch_taken ? " (taken)" : " (not taken)";
+                sub += h.branch_taken ? T(" (taken)") : T(" (not taken)");
         } else if (halted) {
-            sub = "the program executed HLT";
+            sub = T("the program executed HLT");
         } else if (state == ExecutionState::DECODE) {
-            sub = "decoding the instruction word";
+            sub = T("decoding the instruction word");
         } else if (state == ExecutionState::DONE) {
-            sub = "updating PC";
+            sub = T("updating PC");
         } else if (fetching) {
-            sub = "reading the instruction from memory";
+            sub = T("reading the instruction from memory");
         }
         Text(dl, v, info_x, cu_y + 52, pal.text_dim, sub, 0.85f);
-        const std::string cycle = "cycle " + std::to_string(exec.get_total_cycles());
+        const std::string cycle = Tf("cycle {}", exec.get_total_cycles());
         Text(dl, v, cu_x + cu_w - 10 - TextW(cycle, 0.85f), cu_y + 3, pal.text_dim,
              cycle, 0.85f);
     }
 
     // Register file: top-level registers, highlighted by their role.
     {
-        Panel(dl, v, reg_x, blocks_y, reg_w, reg_h, "REGISTERS",
+        Panel(dl, v, reg_x, blocks_y, reg_w, reg_h, T("REGISTERS"),
               Mix(pal.border, pal.text, h.reg_file_path * 0.3f), pal);
         const float pulse = 0.6f + 0.25f * std::sin(ticks * 7.0f);
         for (size_t r = 0; r < rows.size(); ++r) {
@@ -611,13 +612,13 @@ inline void UI_SystemSchematic(CPU &cpu, GUIState &gui) {
                              (route.addr_row >= 0 || route.addr_from_cu);
     {
         if (harvard) {
-            Panel(dl, v, mem_x, blocks_y, mem_w, imem_h, "INSTRUCTION MEMORY",
+            Panel(dl, v, mem_x, blocks_y, mem_w, imem_h, T("INSTRUCTION MEMORY"),
                   Mix(pal.border, pal.ibus, route.fetch ? h.ir_bus : 0.0f), pal);
             Text(dl, v, mem_x + 10, blocks_y + 25, pal.text_dim,
-                 "program, read by fetch", 0.8f);
+                 T("program, read by fetch"), 0.8f);
         }
         const bool panel_lit = data_access || (route.fetch && !harvard && h.ir_bus > 0.05f);
-        Panel(dl, v, mem_x, dmem_y, mem_w, dmem_h, harvard ? "DATA MEMORY" : "MEMORY",
+        Panel(dl, v, mem_x, dmem_y, mem_w, dmem_h, harvard ? T("DATA MEMORY") : T("MEMORY"),
               Mix(pal.border, route.fetch ? pal.ibus : pal.dbus,
                   panel_lit ? std::max(h.address_bus, h.ir_bus) : 0.0f),
               pal);
@@ -626,7 +627,7 @@ inline void UI_SystemSchematic(CPU &cpu, GUIState &gui) {
         const size_t n = segments.size();
         float marker_y = -1.0f;
         if (n == 0) {
-            Text(dl, v, mem_x + 10, body_y + 6, pal.text_dim, "no segments defined", 0.8f);
+            Text(dl, v, mem_x + 10, body_y + 6, pal.text_dim, T("no segments defined"), 0.8f);
         } else {
             const float min_band = 34.0f;
             const float spare = std::max(0.0f, body_h - min_band * n);
@@ -672,10 +673,10 @@ inline void UI_SystemSchematic(CPU &cpu, GUIState &gui) {
 
     // Peripherals: one row per memory-mapped device.
     {
-        Panel(dl, v, per_x, blocks_y, per_w, per_h, "PERIPHERALS (MMIO)",
+        Panel(dl, v, per_x, blocks_y, per_w, per_h, T("PERIPHERALS (MMIO)"),
               Mix(pal.border, pal.abus, to_peripheral ? h.mmio_path : 0.0f), pal);
         if (per_n == 0)
-            Text(dl, v, per_x + 12, blocks_y + 29, pal.text_dim, "none configured", 0.85f);
+            Text(dl, v, per_x + 12, blocks_y + 29, pal.text_dim, T("none configured"), 0.85f);
         for (size_t i = 0; i < per_n; ++i) {
             const auto &p = config.peripherals[i];
             const float y0 = blocks_y + 22 + i * 24.0f;
@@ -802,19 +803,19 @@ inline void UI_SystemSchematic(CPU &cpu, GUIState &gui) {
             ImGui::SetTooltip("%s", tip);
     };
     focus_on("##cu", cu_x, cu_y, cu_w, cu_h, "Micro-op Pipeline",
-             "Control unit: fetch, decode and execute phases.\n"
-             "Click for the micro-op pipeline.");
+             T("Control unit: fetch, decode and execute phases.\n"
+             "Click for the micro-op pipeline."));
     focus_on("##regs", reg_x, blocks_y, reg_w, reg_h, "Register File",
-             "Top-level registers; a sub-register access lights its parent.\n"
-             "Click for the Register File.");
+             T("Top-level registers; a sub-register access lights its parent.\n"
+             "Click for the Register File."));
     focus_on("##alu", alu_x, alu_y, alu_w, alu_h, "ALU Monitor",
-             "ALU: result = A op B.\nClick for the ALU Monitor.");
+             T("ALU: result = A op B.\nClick for the ALU Monitor."));
     focus_on("##mem", mem_x, blocks_y, mem_w, dmem_y + dmem_h - blocks_y,
              "Memory Explorer",
-             "Memory segments and their permissions.\nClick for the Memory Explorer.");
+             T("Memory segments and their permissions.\nClick for the Memory Explorer."));
     focus_on("##per", per_x, blocks_y, per_w, per_h, "I/O Peripherals",
-             "Memory-mapped peripherals on the system buses.\n"
-             "Click for I/O Peripherals.");
+             T("Memory-mapped peripherals on the system buses.\n"
+             "Click for I/O Peripherals."));
 
     // Canvas extent (without pan) so the scrollbars cover the diagram.
     natural_size = ImVec2(lane_x1 + 24.0f, dbus_y + 30.0f);
@@ -833,7 +834,7 @@ inline void UI_SystemSchematic(CPU &cpu, GUIState &gui) {
         snprintf(zoom_text, sizeof(zoom_text), "%d%%",
                  static_cast<int>(gui.zoom * 100.0f + 0.5f));
         const ImGuiStyle &style = ImGui::GetStyle();
-        const float fit_w = ImGui::CalcTextSize("Fit").x + style.FramePadding.x * 2;
+        const float fit_w = ImGui::CalcTextSize(T("Fit")).x + style.FramePadding.x * 2;
         const float one_w = ImGui::CalcTextSize("1:1").x + style.FramePadding.x * 2;
         const float zoom_w = ImGui::CalcTextSize("000%").x;
         const float controls_x =
@@ -845,7 +846,7 @@ inline void UI_SystemSchematic(CPU &cpu, GUIState &gui) {
         if (ImGui::SmallButton(T("Fit")))
             fit_to_view(3.0f, 0.3f);
         if (ImGui::IsItemHovered())
-            ImGui::SetTooltip(T("Fit the whole diagram into the window.\n"
+            ImGui::SetTooltip("%s", T("Fit the whole diagram into the window.\n"
                               "Mouse wheel zooms, right-drag pans."));
         ImGui::SameLine();
         if (ImGui::SmallButton("1:1")) {
@@ -858,12 +859,12 @@ inline void UI_SystemSchematic(CPU &cpu, GUIState &gui) {
             ImU32 color;
             bool dashed;
         };
-        const Item items[] = {{"Address", pal.abus, false},
-                              {"Data", pal.dbus, false},
-                              {"Instruction", pal.ibus, false},
+        const Item items[] = {{T("Address"), pal.abus, false},
+                              {T("Data"), pal.dbus, false},
+                              {T("Instruction"), pal.ibus, false},
                               {"ALU", pal.alu, false},
-                              {"Write-back", pal.write, false},
-                              {"Control", pal.ctrl, true}};
+                              {T("Write-back"), pal.write, false},
+                              {T("Control"), pal.ctrl, true}};
         float x = win.x + 8.0f;
         for (const auto &item : items) {
             const float item_w = 23.0f + ImGui::CalcTextSize(item.name).x;

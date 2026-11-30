@@ -29,6 +29,7 @@
 // With no argument (or an unreadable file) it starts with a blank,
 // valid template configuration.
 int main(int argc, char **argv) {
+    I18n::Init(); // before anything that creates translated messages
     ConfiguratorState state;
     state.argv0 = argc > 0 ? argv[0] : "";
     // Persistent settings (UI scale + recent files): one file under
@@ -91,7 +92,6 @@ int main(int argc, char **argv) {
     io.FontGlobalScale = static_cast<float>(state.settings.ui_scale);
     // First run (no imgui.ini yet, always in the browser): the configurator
     // window fills the whole window instead of floating at its default size.
-    I18n::Init();
     bool need_default_layout = !std::filesystem::exists(io.IniFilename);
     if (!need_default_layout) {
         std::ifstream ini(io.IniFilename);

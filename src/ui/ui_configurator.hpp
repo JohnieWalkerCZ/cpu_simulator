@@ -172,13 +172,13 @@ inline bool ParseKeyValueLines(
             continue;
         const size_t sep = line.find_first_of("=:");
         if (sep == std::string::npos) {
-            error = "Line has no '=' or ':': " + line;
+            error = Tf("Line has no '=' or ':': {}", line);
             return false;
         }
         const std::string key = Trim(line.substr(0, sep));
         const std::string value = Trim(line.substr(sep + 1));
         if (key.empty()) {
-            error = "Empty key in line: " + line;
+            error = Tf("Empty key in line: {}", line);
             return false;
         }
         out.emplace_back(key, value);
@@ -390,21 +390,20 @@ struct ConfiguratorState {
         history.clear();
         history.push(doc);
         history.markSaved();
-        action_msg = "Started with a blank template.";
+        action_msg = T("Started with a blank template.");
     }
 
     bool LoadFromFile(const std::string &file_path) {
         std::ifstream f(file_path);
         if (!f.is_open()) {
-            action_msg = "Cannot open file: " + file_path;
+            action_msg = Tf("Cannot open file: {}", file_path);
             return false;
         }
         nlohmann::json parsed;
         try {
             f >> parsed;
         } catch (const std::exception &e) {
-            action_msg = std::string("Cannot parse JSON in ") + file_path +
-                         ": " + e.what();
+            action_msg = Tf("Cannot parse JSON in {}: {}", file_path, e.what());
             return false;
         }
         doc = parsed;
@@ -420,19 +419,19 @@ struct ConfiguratorState {
             AddRecent(settings, file_path);
             SaveSettings(settings_path, settings);
         }
-        action_msg = "Loaded " + file_path + ".";
+        action_msg = Tf("Loaded {}.", file_path);
         return true;
     }
 
     bool SaveToFile(const std::string &file_path) {
         std::ofstream f(file_path);
         if (!f.is_open()) {
-            action_msg = "Cannot write file: " + file_path;
+            action_msg = Tf("Cannot write file: {}", file_path);
             return false;
         }
         f << doc.dump(2) << '\n';
         if (!f.good()) {
-            action_msg = "Failed while writing: " + file_path;
+            action_msg = Tf("Failed while writing: {}", file_path);
             return false;
         }
         path = file_path;
@@ -442,7 +441,7 @@ struct ConfiguratorState {
             AddRecent(settings, file_path);
             SaveSettings(settings_path, settings);
         }
-        action_msg = "Saved " + file_path + ".";
+        action_msg = Tf("Saved {}.", file_path);
         return true;
     }
 
@@ -453,10 +452,10 @@ struct ConfiguratorState {
             editable += (editable.empty() ? "" : ", ") + p;
         for (const auto &changed : AssignmentLock::locked_changes(lock_baseline, doc)) {
             ConfigDiagnostics::Issue issue;
-            issue.where = "Assignment / locked part";
-            issue.problem = "Changed " + changed + ", which the assignment locks.";
-            issue.fix = "Undo this change (Ctrl+Z). Only these parts may change: " +
-                        (editable.empty() ? std::string("none") : editable) + ".";
+            issue.where = T("Assignment / locked part");
+            issue.problem = Tf("Changed {}, which the assignment locks.", changed);
+            issue.fix = Tf("Undo this change (Ctrl+Z). Only these parts may change: {}.",
+                           editable.empty() ? std::string(T("none")) : editable);
             auto index_after = [&](const std::string &prefix) {
                 if (changed.rfind(prefix, 0) != 0)
                     return -2;
@@ -500,26 +499,29 @@ struct ConfiguratorState {
             valid = cfg.validate();
         } catch (const std::exception &e) {
             valid = false;
-            validation_msg =
-                std::string("Cannot parse/validate: ") + e.what();
+            validation_msg = Tf("Cannot parse/validate: {}", e.what());
             if (!issues.empty())
-                validation_msg += " (" + std::to_string(issues.size()) +
-                                  (issues.size() == 1 ? " problem"
-                                                     : " problems") +
-                                  "; see the Problems tab.)";
+                validation_msg +=
+                    issues.size() == 1
+                        ? Tf(" ({} problem; see the Problems tab.)",
+                             issues.size())
+                        : Tf(" ({} problems; see the Problems tab.)",
+                             issues.size());
             last_validated_version = doc_version;
             return;
         }
         if (issues.empty()) {
             validation_msg =
-                valid ? "Valid configuration."
-                      : "Invalid CPU configuration (see the Problems "
-                        "tab).";
+                valid ? T("Valid configuration.")
+                      : T("Invalid CPU configuration (see the Problems "
+                          "tab).");
         } else {
-            validation_msg = std::to_string(issues.size()) +
-                             (issues.size() == 1 ? " problem: "
-                                                 : " problems: ") +
-                             issues.front().problem;
+            validation_msg =
+                issues.size() == 1
+                    ? Tf("{} problem: {}", issues.size(),
+                         issues.front().problem)
+                    : Tf("{} problems: {}", issues.size(),
+                         issues.front().problem);
         }
         last_validated_version = doc_version;
     }
@@ -716,7 +718,7 @@ inline void EditJsonRaw(ConfiguratorState &st, const char *label,
             obj[key] = parsed;
             st.MarkDirty();
         } catch (const std::exception &e) {
-            st.action_msg = std::string("Invalid JSON: ") + e.what();
+            st.action_msg = Tf("Invalid JSON: {}", e.what());
             st.text_no_resync.insert(id);
         }
     }
@@ -732,7 +734,7 @@ inline void DrawSystemTab(ConfiguratorState &st) {
     nlohmann::json &doc = st.doc;
     EditJsonString(st, T("Name"), doc, "name", "sys:name");
     ImGui::Separator();
-    ImGui::Text(T("Bus widths (bits, multiple of 4, 4-128):"));
+    ImGui::Text("%s", T("Bus widths (bits, multiple of 4, 4-128):"));
     if (doc.contains("data_bus"))
         EditJsonInt(st, T("Data bus width"), doc["data_bus"], "width", 8, 4,
                     128);
@@ -750,9 +752,9 @@ inline void DrawSystemTab(ConfiguratorState &st) {
         HelpMarker(T("How many bits the opcode field takes in each "
                    "instruction's encoding."));
         ImGui::SameLine();
-        ImGui::TextDisabled(T("(instruction_set.opcode_width)"));
+        ImGui::TextDisabled("(instruction_set.opcode_width)");
     }
-    ImGui::TextWrapped(T("Note: opcode_width defaults to 8 (or the data-bus "
+    ImGui::TextWrapped("%s", T("Note: opcode_width defaults to 8 (or the data-bus "
                        "width below 8 bits) when the key is absent."));
 }
 
@@ -814,7 +816,7 @@ inline void DrawRegisterEditor(ConfiguratorState &st, nlohmann::json &reg,
     }
     if (reg.contains("sub_registers")) {
         ImGui::Separator();
-        ImGui::Text(T("Sub-registers:"));
+        ImGui::Text("%s", T("Sub-registers:"));
         for (size_t i = 0; i < reg["sub_registers"].size(); ++i) {
             nlohmann::json &child = reg["sub_registers"][i];
             const std::string child_path =
@@ -902,18 +904,18 @@ inline void DrawRegisterEditor(ConfiguratorState &st, nlohmann::json &reg,
                 const RegisterLayout::SubSpan &sp = spans[s];
                 std::string range;
                 if (sp.bits.empty()) {
-                    range = "no bits in range";
+                    range = T("no bits in range");
                 } else if (sp.is_mask) {
-                    range = "bits {";
+                    std::string list = "{";
                     for (size_t i = 0; i < sp.bits.size(); ++i) {
                         if (i > 0)
-                            range += ", ";
-                        range += std::to_string(sp.bits[i]);
+                            list += ", ";
+                        list += std::to_string(sp.bits[i]);
                     }
-                    range += "} (mask)";
+                    list += "}";
+                    range = Tf("bits {} (mask)", list);
                 } else {
-                    range = "bits " + std::to_string(sp.last_bit) + ".." +
-                            std::to_string(sp.first_bit);
+                    range = Tf("bits {}..{}", sp.last_bit, sp.first_bit);
                 }
                 if (sp.overlaps)
                     ImGui::TextColored(ImVec4(1.0f, 0.35f, 0.35f, 1.0f),
@@ -934,8 +936,8 @@ inline void DrawRegisterEditor(ConfiguratorState &st, nlohmann::json &reg,
             if (any_overlap)
                 ImGui::TextColored(
                     ImVec4(1.0f, 0.35f, 0.35f, 1.0f),
-                    T("Red bits are covered by more than one sub-register."));
-            ImGui::TextDisabled(T("Grey bits are not covered by any "
+                    "%s", T("Red bits are covered by more than one sub-register."));
+            ImGui::TextDisabled("%s", T("Grey bits are not covered by any "
                                 "sub-register."));
         }
     }
@@ -971,14 +973,14 @@ inline void DrawRegistersTab(ConfiguratorState &st) {
                                   st.filter_registers))
                 ++reg_shown;
     }
-    ImGui::TextDisabled(T("Filter by name:"));
+    ImGui::TextDisabled("%s", T("Filter by name:"));
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - 70.0f);
     InputTextBuf(st, "##filter_reg", "filter/registers",
                  st.filter_registers);
     ImGui::SameLine();
     ImGui::Text(T("%zu of %zu"), reg_shown, reg_total);
     for (int g = 0; g < 2; ++g) {
-        ImGui::Text("%s:", group_labels[g]);
+        ImGui::Text("%s:", T(group_labels[g]));
         nlohmann::json &arr = doc["registers"][groups[g]];
         for (size_t i = 0; i < arr.size(); ++i) {
             if (!NameMatchesFilter(arr[i].value("name", "?"),
@@ -994,9 +996,9 @@ inline void DrawRegistersTab(ConfiguratorState &st) {
                 st.sel_register = static_cast<int>(i);
             }
         }
-        const std::string add_label = std::string("+ Add ") +
-                                      group_labels[g] + " register";
-        if (ImGui::SmallButton(add_label.c_str())) {
+        static const char *add_labels[] = {"+ Add General purpose register",
+                                           "+ Add Special register"};
+        if (ImGui::SmallButton(T(add_labels[g]))) {
             nlohmann::json fresh = {{"name", "R_NEW"},
                                     {"width", 8},
                                     {"initial", 0}};
@@ -1018,7 +1020,8 @@ inline void DrawRegistersTab(ConfiguratorState &st) {
         st.sel_register =
             std::clamp(st.sel_register, 0, static_cast<int>(arr.size()) - 1);
         nlohmann::json &reg = arr[st.sel_register];
-        ImGui::Text(T("%s register: %s"), group_labels[st.sel_group],
+        ImGui::Text(T(st.sel_group == 0 ? "General purpose register: %s"
+                                        : "Special register: %s"),
                     reg.value("name", "?").c_str());
         DrawRegisterEditor(st, reg, true,
                            std::string(groups[st.sel_group]) + "/" +
@@ -1034,7 +1037,7 @@ inline void DrawRegistersTab(ConfiguratorState &st) {
             DuplicateSelectedItem(st);
         }
     } else {
-        ImGui::TextDisabled(T("No registers in this group yet."));
+        ImGui::TextDisabled("%s", T("No registers in this group yet."));
     }
     ImGui::EndChild();
 }
@@ -1059,7 +1062,7 @@ inline void DrawMemoryTab(ConfiguratorState &st) {
                    "big-endian stores the highest byte first."));
     }
     ImGui::Separator();
-    ImGui::Text(T("Memory segments:"));
+    ImGui::Text("%s", T("Memory segments:"));
     if (!mem.contains("segments") || !mem["segments"].is_array())
         mem["segments"] = nlohmann::json::array();
     nlohmann::json &segs = mem["segments"];
@@ -1103,7 +1106,7 @@ inline void DrawMemoryTab(ConfiguratorState &st) {
                       seg.value("name", "?"), st.sel_segment);
         }
     } else {
-        ImGui::TextDisabled(T("No segments. (An empty list means one flat "
+        ImGui::TextDisabled("%s", T("No segments. (An empty list means one flat "
                             "RAM segment covering all memory.)"));
     }
     ImGui::EndChild();
@@ -1124,7 +1127,7 @@ inline void DrawAluTab(ConfiguratorState &st) {
     if (!alu.contains("operations"))
         alu["operations"] = nlohmann::json::array();
 
-    ImGui::Text(T("Flags:"));
+    ImGui::Text("%s", T("Flags:"));
     ImGui::BeginChild("flag_list", ImVec2(180, 180), true);
     for (size_t i = 0; i < alu["flags"].size(); ++i) {
         const std::string label = alu["flags"][i].value("name", "?") +
@@ -1164,19 +1167,19 @@ inline void DrawAluTab(ConfiguratorState &st) {
                       flag.value("name", "?"), st.sel_flag);
         }
     } else {
-        ImGui::TextDisabled(T("No flags defined."));
+        ImGui::TextDisabled("%s", T("No flags defined."));
     }
     ImGui::EndChild();
 
     ImGui::Separator();
-    ImGui::Text(T("Operations:"));
+    ImGui::Text("%s", T("Operations:"));
     ImGui::BeginChild("op_list", ImVec2(180, 0), true);
     size_t op_shown = 0;
     for (size_t i = 0; i < alu["operations"].size(); ++i)
         if (NameMatchesFilter(alu["operations"][i].value("name", "?"),
                               st.filter_alu))
             ++op_shown;
-    ImGui::TextDisabled(T("Filter by name:"));
+    ImGui::TextDisabled("%s", T("Filter by name:"));
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - 70.0f);
     InputTextBuf(st, "##filter_alu", "filter/alu", st.filter_alu);
     ImGui::SameLine();
@@ -1195,7 +1198,7 @@ inline void DrawAluTab(ConfiguratorState &st) {
         const int code =
             FirstFreeCode(alu["operations"], "code", 255);
         if (code < 0) {
-            st.action_msg = "No free ALU code left (0-255 are all used).";
+            st.action_msg = T("No free ALU code left (0-255 are all used).");
         } else {
             alu["operations"].push_back({{"name", "OP"},
                                          {"code", code},
@@ -1257,7 +1260,7 @@ inline void DrawAluTab(ConfiguratorState &st) {
                     lines.push_back(l.get<std::string>());
                 prog_text = JoinLines(lines);
             }
-            ImGui::Text(T("Program (one statement per line):"));
+            ImGui::Text("%s", T("Program (one statement per line):"));
             if (InputTextMultilineBuf(st, "##program", base + "/program",
                                       prog_text, ImVec2(-1, 240))) {
                 op["program"] = SplitLines(prog_text);
@@ -1269,12 +1272,11 @@ inline void DrawAluTab(ConfiguratorState &st) {
             EditJsonString(st, T("Expression"), op, "expression",
                            base + "/expression");
         }
-        ImGui::Text(T("Flag rules (one per line, e.g. Z = result_zero):"));
+        ImGui::Text("%s", T("Flag rules (one per line, e.g. Z = result_zero):"));
         EditJsonKeyValueLines(st, "##flagrules", op, "flag_rules",
                               base + "/flag_rules", false);
         ImGui::Separator();
-        ImGui::TextWrapped(
-            T("Inputs a, b, c are automatic: they are bound at run time by "
+        ImGui::TextWrapped("%s", T("Inputs a, b, c are automatic: they are bound at run time by "
             "the microcode 'alu' action of the instruction that uses this "
             "operation (its a/b/c arguments; the result width comes from "
             "its 'out'). You do not declare them here. The latency *type* "
@@ -1290,7 +1292,7 @@ inline void DrawAluTab(ConfiguratorState &st) {
             DuplicateSelectedItem(st);
         }
     } else {
-        ImGui::TextDisabled(T("No ALU operations defined."));
+        ImGui::TextDisabled("%s", T("No ALU operations defined."));
     }
     ImGui::EndChild();
 }
@@ -1335,7 +1337,7 @@ inline bool ParseEncodingText(const std::string &text, nlohmann::json &out,
         }
     }
     if (out.empty()) {
-        error = "Encoding must contain at least the opcode.";
+        error = T("Encoding must contain at least the opcode.");
         return false;
     }
     return true;
@@ -1360,7 +1362,7 @@ inline void DrawInstructionPreview(const nlohmann::json &doc,
                                    const nlohmann::json &inst) {
     const InstructionPreview::Preview pv =
         InstructionPreview::Build(doc, inst);
-    ImGui::Text(T("Preview:"));
+    ImGui::Text("%s", T("Preview:"));
     ImGui::Text("  %s", pv.assembly.c_str());
     ImGui::TextDisabled(T("  Encoding: %s"),
                         JoinComma(pv.encoding_tokens).c_str());
@@ -1406,10 +1408,10 @@ inline void DrawInstructionProblems(ConfiguratorState &st,
                                     const nlohmann::json &inst) {
     const std::vector<ConfigDiagnostics::Issue> issues =
         ConfigDiagnostics::DiagnoseInstruction(doc, inst);
-    ImGui::Text(T("Problems:"));
+    ImGui::Text("%s", T("Problems:"));
     if (issues.empty()) {
         ImGui::TextColored(ImVec4(0.3f, 0.9f, 0.3f, 1.0f),
-                           T("No problems in this instruction."));
+                           "%s", T("No problems in this instruction."));
         return;
     }
     int row = 0;
@@ -1425,13 +1427,21 @@ inline void DrawInstructionProblems(ConfiguratorState &st,
     }
 }
 
+// Tooltip of a clickable problem row: the tab (and item) it jumps to.
+inline std::string GoToTip(const ConfigDiagnostics::Issue &issue) {
+    std::string tip = Tf("Go to {}", T(issue.nav_tab.c_str()));
+    if (!issue.nav_name.empty())
+        tip += " / " + issue.nav_name;
+    return tip;
+}
+
 // All problems in the document, grouped by area. Rendered as the
 // "Problems" tab; the top status line only shows the count and the
 // first problem. The list is cached in the state by RefreshValidation,
 // so opening the tab does not re-run the diagnosis.
 inline void DrawProblemsTab(ConfiguratorState &st) {
     if (st.problems.empty()) {
-        ImGui::TextColored(ImVec4(0.3f, 0.9f, 0.3f, 1.0f), T("No problems."));
+        ImGui::TextColored(ImVec4(0.3f, 0.9f, 0.3f, 1.0f), "%s", T("No problems."));
         return;
     }
     int row = 0; // shared across the area loop and the "Other" loop,
@@ -1445,7 +1455,7 @@ inline void DrawProblemsTab(ConfiguratorState &st) {
                 continue;
             if (first_in_area) {
                 ImGui::Separator();
-                ImGui::Text("%s:", area);
+                ImGui::Text("%s:", T(area));
                 first_in_area = false;
             }
             // Clickable row: the whole where + problem line navigates
@@ -1461,10 +1471,7 @@ inline void DrawProblemsTab(ConfiguratorState &st) {
                 NavigateToIssue(st, issue);
             ImGui::PopStyleColor();
             if (ImGui::IsItemHovered()) {
-                std::string tip = "Go to " + issue.nav_tab;
-                if (!issue.nav_name.empty())
-                    tip += " / " + issue.nav_name;
-                ImGui::SetTooltip("%s", tip.c_str());
+                ImGui::SetTooltip("%s", GoToTip(issue).c_str());
             }
             ImGui::TextWrapped(T("Fix: %s"), issue.fix.c_str());
         }
@@ -1482,7 +1489,7 @@ inline void DrawProblemsTab(ConfiguratorState &st) {
             continue;
         if (!other_heading_shown) {
             ImGui::Separator();
-            ImGui::Text(T("Other:"));
+            ImGui::Text("%s", T("Other:"));
             other_heading_shown = true;
         }
         const std::string row_label =
@@ -1494,10 +1501,7 @@ inline void DrawProblemsTab(ConfiguratorState &st) {
             NavigateToIssue(st, issue);
         ImGui::PopStyleColor();
         if (ImGui::IsItemHovered()) {
-            std::string tip = "Go to " + issue.nav_tab;
-            if (!issue.nav_name.empty())
-                tip += " / " + issue.nav_name;
-            ImGui::SetTooltip("%s", tip.c_str());
+            ImGui::SetTooltip("%s", GoToTip(issue).c_str());
         }
         ImGui::TextWrapped(T("Fix: %s"), issue.fix.c_str());
     }
@@ -1517,7 +1521,7 @@ inline void EditMicroOpArg(ConfiguratorState &st, const nlohmann::json &doc,
     if (spec.kind == MicroOpEditor::ArgKind::kBool) {
         // Boolean flags are stored as the strings "true"/"false".
         bool b = (cur == "true");
-        if (ImGui::Checkbox(spec.label.c_str(), &b)) {
+        if (ImGui::Checkbox(T(spec.label.c_str()), &b)) {
             uop[key] = b ? "true" : "false";
             st.MarkDirty();
         }
@@ -1543,12 +1547,12 @@ inline void EditMicroOpArg(ConfiguratorState &st, const nlohmann::json &doc,
     const int base = can_unset ? 1 : 0;
     std::vector<std::string> items;
     if (can_unset)
-        items.push_back("(not set)");
+        items.push_back(T("(not set)"));
     for (const auto &o : options)
         items.push_back(o);
     if (literal_entry)
-        items.push_back("# (literal...)");
-    items.push_back("Custom...");
+        items.push_back(T("# (literal...)"));
+    items.push_back(T("Custom..."));
     int idx = static_cast<int>(items.size()) - 1; // "Custom..." default
     if (cur.empty() && can_unset) {
         idx = 0; // "(not set)"
@@ -1566,7 +1570,7 @@ inline void EditMicroOpArg(ConfiguratorState &st, const nlohmann::json &doc,
         citems.push_back(s.c_str());
     // Label above the combo, not beside it: the editor column is
     // narrow and the beside-label was clipped at the window edge.
-    ImGui::Text("%s", spec.label.c_str());
+    ImGui::Text("%s", T(spec.label.c_str()));
     if (ImGui::Combo(("##arg_" + key).c_str(), &idx, citems.data(),
                      static_cast<int>(citems.size()))) {
         if (can_unset && idx == 0) {
@@ -1587,7 +1591,7 @@ inline void EditMicroOpArg(ConfiguratorState &st, const nlohmann::json &doc,
     if (MicroOpEditor::ShowsTextBox(doc, inst, spec, cur)) {
         const bool is_literal = literal_entry && cur[0] == '#';
         ImGui::Text("%s",
-                    is_literal ? "Literal value" : "Custom value");
+                    is_literal ? T("Literal value") : T("Custom value"));
         std::string v = cur;
         if (InputTextBuf(st, ("##custom_" + key).c_str(),
                          ubase + "/arg/" + key, v)) {
@@ -1615,7 +1619,7 @@ inline void DrawInstructionsTab(ConfiguratorState &st) {
         if (NameMatchesFilter(insts[i].value("name", "?"),
                               st.filter_instructions))
             ++inst_shown;
-    ImGui::TextDisabled(T("Filter by name:"));
+    ImGui::TextDisabled("%s", T("Filter by name:"));
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - 70.0f);
     InputTextBuf(st, "##filter_inst", "filter/instructions",
                  st.filter_instructions);
@@ -1632,10 +1636,10 @@ inline void DrawInstructionsTab(ConfiguratorState &st) {
                 ? insts[i]["microcode"].size()
                 : 0;
         const std::string label =
-            insts[i].value("name", "?") + " (opcode " +
-            std::to_string(insts[i].value("opcode", 0)) + ", " +
-            std::to_string(uop_count) + " uops)" + "###inst" +
-            std::to_string(i);
+            insts[i].value("name", "?") +
+            Tf(" (opcode {}, {} uops)", insts[i].value("opcode", 0),
+               uop_count) +
+            "###inst" + std::to_string(i);
         if (ImGui::Selectable(label.c_str(),
                               st.sel_instruction == static_cast<int>(i)))
             st.sel_instruction = static_cast<int>(i);
@@ -1645,7 +1649,7 @@ inline void DrawInstructionsTab(ConfiguratorState &st) {
             FirstFreeCode(insts, "opcode", 65535);
         if (opcode < 0) {
             st.action_msg =
-                "No free instruction opcode left (0-65535 are all used).";
+                T("No free instruction opcode left (0-65535 are all used).");
         } else {
             nlohmann::json fresh_inst;
             fresh_inst["name"] = "NEW";
@@ -1715,7 +1719,7 @@ inline void DrawInstructionsTab(ConfiguratorState &st) {
             if (lat_now <= 0) {
                 ImGui::TextColored(
                     ImVec4(1.0f, 0.7f, 0.2f, 1.0f),
-                    T("Warning: no latency is set, so this latency mode is "
+                    "%s", T("Warning: no latency is set, so this latency mode is "
                     "ignored and the loader forces dynamic mode."));
             } else if (mode_raw != mode_eff && mode_raw != "fixed" &&
                        mode_raw != "max") {
@@ -1758,7 +1762,7 @@ inline void DrawInstructionsTab(ConfiguratorState &st) {
                        "5, dest, src."));
         }
         ImGui::Separator();
-        ImGui::Text(T("Microcode:"));
+        ImGui::Text("%s", T("Microcode:"));
         if (!inst.contains("microcode"))
             inst["microcode"] = nlohmann::json::array();
         nlohmann::json &uops = inst["microcode"];
@@ -1827,7 +1831,7 @@ inline void DrawInstructionsTab(ConfiguratorState &st) {
             const std::string old_action = uop.value("action", "halt");
             // Label above the combo, like the argument fields below:
             // the beside-label was clipped at the window edge.
-            ImGui::Text(T("Action"));
+            ImGui::Text("%s", T("Action"));
             EditJsonCombo(st, "##action", uop, "action", actions, 10,
                           "halt", false);
             const std::string action = uop.value("action", "halt");
@@ -1866,8 +1870,7 @@ inline void DrawInstructionsTab(ConfiguratorState &st) {
             for (const auto &spec : specs)
                 EditMicroOpArg(st, doc, inst, uop, spec, ubase);
             if (specs.empty() && action != "halt")
-                ImGui::TextDisabled(
-                    T("Unknown action: pick a known action above, or edit "
+                ImGui::TextDisabled("%s", T("Unknown action: pick a known action above, or edit "
                     "this micro-op in the raw JSON tab."));
             // Arguments that are not part of this action (e.g. left
             // over from the raw JSON tab) stay in the document but are
@@ -1890,7 +1893,7 @@ inline void DrawInstructionsTab(ConfiguratorState &st) {
                           uop.value("action", "?"), st.sel_microop);
             }
         } else {
-            ImGui::TextDisabled(T("No micro-ops. An instruction needs at "
+            ImGui::TextDisabled("%s", T("No micro-ops. An instruction needs at "
                                 "least one."));
         }
         ImGui::EndChild();
@@ -1908,7 +1911,7 @@ inline void DrawInstructionsTab(ConfiguratorState &st) {
             DuplicateSelectedItem(st);
         }
     } else {
-        ImGui::TextDisabled(T("No instructions defined."));
+        ImGui::TextDisabled("%s", T("No instructions defined."));
     }
     ImGui::EndChild();
 }
@@ -2097,7 +2100,7 @@ inline void DrawHookEditor(ConfiguratorState &st,
         forced_text || st.hook_text_view.count(id) > 0;
     if (forced_text)
         ImGui::BeginDisabled();
-    if (ImGui::SmallButton(text_view ? "Blocks" : "Text")) {
+    if (ImGui::SmallButton(text_view ? T("Blocks") : "Text")) {
         if (st.hook_text_view.count(id))
             st.hook_text_view.erase(id);
         else
@@ -2107,22 +2110,22 @@ inline void DrawHookEditor(ConfiguratorState &st,
         ImGui::EndDisabled();
     ImGui::SameLine();
     ImGui::TextDisabled(
-        text_view
-            ? "Text view: the hook as pretty-printed JSON."
-            : "Blocks view: drag a block by its header to move it, "
-              "or drag one in from the palette.");
-    ImGui::TextDisabled("%s", value_hint);
+        "%s", text_view
+            ? T("Text view: the hook as pretty-printed JSON.")
+            : T("Blocks view: drag a block by its header to move it, "
+                "or drag one in from the palette."));
+    ImGui::TextDisabled("%s", T(value_hint));
     if (text_view) {
         if (bad_json)
             ImGui::TextColored(ImVec4(1.0f, 0.7f, 0.2f, 1.0f),
-                               T("Blocks view is disabled until this JSON "
+                               "%s", T("Blocks view is disabled until this JSON "
                                "parses again."));
         if (not_array)
             ImGui::TextColored(ImVec4(1.0f, 0.7f, 0.2f, 1.0f),
-                               T("A hook must be a JSON array of nodes."));
+                               "%s", T("A hook must be a JSON array of nodes."));
         EditJsonRaw(st, ("##" + std::string(key)).c_str(), obj, key, id);
     } else if (!obj.contains(key)) {
-        ImGui::TextDisabled(T("No nodes yet."));
+        ImGui::TextDisabled("%s", T("No nodes yet."));
         if (ImGui::SmallButton(T("+ Add node"))) {
             obj[key] = nlohmann::json::array(
                 {HookEditor::DefaultNode(
@@ -2137,7 +2140,7 @@ inline void DrawHookEditor(ConfiguratorState &st,
     } else {
         // Palette: drag a type onto any list, or click to append a
         // node of that type to this hook's top-level list.
-        ImGui::Text(T("Palette (drag onto a list, or click to append):"));
+        ImGui::Text("%s", T("Palette (drag onto a list, or click to append):"));
         for (const std::string &type : HookEditor::NodeTypes()) {
             ImVec4 bg, header_col;
             HookBlockColors(type, bg, header_col);
@@ -2152,7 +2155,7 @@ inline void DrawHookEditor(ConfiguratorState &st,
                 PushUndoSnapshot(st);
             }
             ImGui::PopStyleColor(3);
-            HookDragSource("new\n" + type, (type + " block").c_str());
+            HookDragSource("new\n" + type, Tf("{} block", type).c_str());
             ImGui::SameLine();
         }
         ImGui::NewLine();
@@ -2250,7 +2253,7 @@ inline void DrawHookNodeList(ConfiguratorState &st,
         const ImVec2 mn = ImGui::GetItemRectMin();
         ImGui::GetWindowDrawList()->AddText(
             ImVec2(mn.x + 6.0f, mn.y + 8.0f), IM_COL32(160, 160, 160, 255),
-            "Drop a block here, or use + Add node below.");
+            T("Drop a block here, or use + Add node below."));
     }
     HookDropTarget(st, hook_id, list_path,
                    static_cast<int>(nodes.size()), false);
@@ -2318,7 +2321,7 @@ inline void DrawHookNode(ConfiguratorState &st,
         }
         ImGui::PopStyleColor(3);
     } else {
-        ImGui::TextColored(header_col, T("unknown"));
+        ImGui::TextColored(header_col, "%s", T("unknown"));
     }
     ImGui::SameLine();
     const float fh = ImGui::GetFrameHeight();
@@ -2333,9 +2336,9 @@ inline void DrawHookNode(ConfiguratorState &st,
                            ImVec2(drag_w, ImGui::GetTextLineHeight()));
     HookDragSource("move\n" + hook_id + "\n" +
                        HookEditor::PathToString(node_path),
-                   (cur_type + " block").c_str());
+                   Tf("{} block", cur_type).c_str());
     if (ImGui::IsItemHovered())
-        ImGui::SetTooltip(T("Drag to move this block"));
+        ImGui::SetTooltip("%s", T("Drag to move this block"));
     ImGui::SameLine();
     if (ImGui::ArrowButton("##up", ImGuiDir_Up))
         move_out = -1;
@@ -2347,10 +2350,10 @@ inline void DrawHookNode(ConfiguratorState &st,
         erase_out = 1;
     if (!type_changed) {
         if (!known) {
-            ImGui::TextDisabled(T("Unknown node type -- edit in Text mode:"));
+            ImGui::TextDisabled("%s", T("Unknown node type -- edit in Text mode:"));
             ImGui::TextWrapped("%s", node.dump(2).c_str());
         } else if (cur_type == "if") {
-            ImGui::Text(T("condition"));
+            ImGui::Text("%s", T("condition"));
             std::string cond = node.value("condition", "1");
             if (InputTextBuf(st, "##condition", id + "/condition", cond)) {
                 node["condition"] = cond;
@@ -2358,7 +2361,7 @@ inline void DrawHookNode(ConfiguratorState &st,
             }
             if (ImGui::IsItemDeactivatedAfterEdit())
                 PushUndoSnapshot(st);
-            ImGui::Text(T("then:"));
+            ImGui::Text("%s", T("then:"));
             ImGui::Indent();
             HookEditor::NodePath then_path = node_path;
             then_path.push_back(HookEditor::PathSeg::Key("then"));
@@ -2366,7 +2369,7 @@ inline void DrawHookNode(ConfiguratorState &st,
                              then_path, hook_id);
             ImGui::Unindent();
             if (node.contains("else")) {
-                ImGui::Text(T("else:"));
+                ImGui::Text("%s", T("else:"));
                 ImGui::Indent();
                 HookEditor::NodePath else_path = node_path;
                 else_path.push_back(HookEditor::PathSeg::Key("else"));
@@ -2376,7 +2379,7 @@ inline void DrawHookNode(ConfiguratorState &st,
                 if (ImGui::SmallButton(T("Remove else branch"))) {
                     AskDelete(st,
                               ConfiguratorState::DeleteKind::HookElseBranch,
-                              "else branch", -1, -1, "", hook_id, node_path);
+                              T("else branch"), -1, -1, "", hook_id, node_path);
                 }
             } else if (ImGui::SmallButton(T("+ Add else branch"))) {
                 node["else"] = nlohmann::json::array();
@@ -2388,7 +2391,7 @@ inline void DrawHookNode(ConfiguratorState &st,
             const std::vector<std::string> options =
                 HookEditor::AvailableTargets(periph);
             std::vector<std::string> items = options;
-            items.push_back("Custom...");
+            items.push_back(T("Custom..."));
             const std::string cur = node.value("target", "");
             int tidx = static_cast<int>(items.size()) - 1;
             for (int i = 0; i < static_cast<int>(options.size()); ++i)
@@ -2397,7 +2400,7 @@ inline void DrawHookNode(ConfiguratorState &st,
             std::vector<const char *> titems;
             for (const auto &s : items)
                 titems.push_back(s.c_str());
-            ImGui::Text(T("target"));
+            ImGui::Text("%s", T("target"));
             if (ImGui::Combo("##target", &tidx, titems.data(),
                              static_cast<int>(titems.size()))) {
                 node["target"] =
@@ -2409,7 +2412,7 @@ inline void DrawHookNode(ConfiguratorState &st,
             }
             if (std::find(options.begin(), options.end(), cur) ==
                 options.end()) {
-                ImGui::Text(T("Custom value"));
+                ImGui::Text("%s", T("Custom value"));
                 std::string v = cur;
                 if (InputTextBuf(st, "##target_custom",
                                  id + "/target_custom", v)) {
@@ -2419,7 +2422,7 @@ inline void DrawHookNode(ConfiguratorState &st,
                 if (ImGui::IsItemDeactivatedAfterEdit())
                     PushUndoSnapshot(st);
             }
-            ImGui::Text(T("expr"));
+            ImGui::Text("%s", T("expr"));
             std::string expr = node.value("expr", "0");
             if (InputTextBuf(st, "##expr", id + "/expr", expr)) {
                 node["expr"] = expr;
@@ -2435,11 +2438,11 @@ inline void DrawHookNode(ConfiguratorState &st,
                 if (funcs[i] == cur)
                     fidx = i;
             std::vector<std::string> items = funcs;
-            items.push_back("Custom...");
+            items.push_back(T("Custom..."));
             std::vector<const char *> fitems;
             for (const auto &s : items)
                 fitems.push_back(s.c_str());
-            ImGui::Text(T("func"));
+            ImGui::Text("%s", T("func"));
             if (ImGui::Combo("##func", &fidx, fitems.data(),
                              static_cast<int>(fitems.size()))) {
                 const std::string next =
@@ -2461,7 +2464,7 @@ inline void DrawHookNode(ConfiguratorState &st,
             }
             if (std::find(funcs.begin(), funcs.end(), cur) ==
                 funcs.end()) {
-                ImGui::Text(T("Custom value"));
+                ImGui::Text("%s", T("Custom value"));
                 std::string v = cur;
                 if (InputTextBuf(st, "##func_custom", id + "/func_custom",
                                  v)) {
@@ -2476,7 +2479,7 @@ inline void DrawHookNode(ConfiguratorState &st,
             if (arity >= 0)
                 ImGui::TextDisabled(T("%s expects %d argument(s)."),
                                     node.value("func", "").c_str(), arity);
-            ImGui::Text(T("args:"));
+            ImGui::Text("%s", T("args:"));
             const size_t nargs =
                 (node.contains("args") && node["args"].is_array())
                     ? node["args"].size()
@@ -2502,7 +2505,7 @@ inline void DrawHookNode(ConfiguratorState &st,
             }
             if (erase_arg >= 0) {
                 AskDelete(st, ConfiguratorState::DeleteKind::HookArg,
-                          "argument " + std::to_string(erase_arg + 1),
+                          Tf("argument {}", erase_arg + 1),
                           erase_arg, -1, "", hook_id, node_path);
             }
             if (ImGui::SmallButton(T("+ Add argument"))) {
@@ -2536,7 +2539,7 @@ inline void DrawPeripheralsTab(ConfiguratorState &st) {
         if (NameMatchesFilter(periphs[i].value("name", "?"),
                               st.filter_peripherals))
             ++per_shown;
-    ImGui::TextDisabled(T("Filter by name:"));
+    ImGui::TextDisabled("%s", T("Filter by name:"));
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - 70.0f);
     InputTextBuf(st, "##filter_per", "filter/peripherals",
                  st.filter_peripherals);
@@ -2580,22 +2583,22 @@ inline void DrawPeripheralsTab(ConfiguratorState &st) {
             EditJsonCombo(st, T("Type"), p, "type", types, 4, "text_display");
         }
         if (p.contains("address")) {
-            EditJsonWordText(st, T("Address"), p, "address", base + "/address");
+            EditJsonWordText(st, T("Address###periph_address"), p, "address", base + "/address");
         } else {
             EditJsonWordText(st, T("Address start"), p, "address_start",
                              base + "/address_start");
             EditJsonWordText(st, T("Address end"), p, "address_end",
                              base + "/address_end");
         }
-        ImGui::Text(T("Parameters (one per line, e.g. width = 8):"));
+        ImGui::Text("%s", T("Parameters (one per line, e.g. width = 8):"));
         EditJsonKeyValueLines(st, "##params", p, "parameters",
                               base + "/parameters", false);
-        ImGui::Text(T("Internal state (one per line, e.g. COUNT = 0):"));
+        ImGui::Text("%s", T("Internal state (one per line, e.g. COUNT = 0):"));
         EditJsonKeyValueLines(st, "##internal", p, "internal_state",
                               base + "/internal_state", true);
 
         ImGui::Separator();
-        ImGui::Text(T("Peripheral registers:"));
+        ImGui::Text("%s", T("Peripheral registers:"));
         if (!p.contains("registers"))
             p["registers"] = nlohmann::json::array();
         nlohmann::json &regs = p["registers"];
@@ -2640,7 +2643,7 @@ inline void DrawPeripheralsTab(ConfiguratorState &st) {
                           r.value("name", "?"), st.sel_periph_reg);
             }
         } else {
-            ImGui::TextDisabled(T("No registers."));
+            ImGui::TextDisabled("%s", T("No registers."));
         }
         ImGui::EndChild();
 
@@ -2668,14 +2671,13 @@ inline void DrawPeripheralsTab(ConfiguratorState &st) {
             DuplicateSelectedItem(st);
         }
     } else {
-        ImGui::TextDisabled(T("No peripherals defined."));
+        ImGui::TextDisabled("%s", T("No peripherals defined."));
     }
     ImGui::EndChild();
 }
 
 inline void DrawJsonTab(ConfiguratorState &st) {
-    ImGui::TextWrapped(
-        T("Raw JSON view of the whole configuration. Edit the text and press "
+    ImGui::TextWrapped("%s", T("Raw JSON view of the whole configuration. Edit the text and press "
         "Apply to replace the document (the other tabs then show the new "
         "values). Invalid JSON is rejected and the document is kept."));
     std::string text = st.doc.dump(2);
@@ -2691,9 +2693,9 @@ inline void DrawJsonTab(ConfiguratorState &st) {
             st.ClearTextBufs();
             st.MarkDirty();
             PushUndoSnapshot(st);
-            st.action_msg = "Applied edited JSON.";
+            st.action_msg = T("Applied edited JSON.");
         } catch (const std::exception &e) {
-            st.action_msg = std::string("Invalid JSON: ") + e.what();
+            st.action_msg = Tf("Invalid JSON: {}", e.what());
             st.text_no_resync.insert("__json__");
         }
     }
@@ -3069,8 +3071,8 @@ inline void RequestNewTemplate(ConfiguratorState &st) {
 inline void RenderDeleteModal(ConfiguratorState &st) {
     if (st.pending_delete_kind == ConfiguratorState::DeleteKind::None)
         return;
-    ImGui::OpenPopup("Confirm delete");
-    if (ImGui::BeginPopupModal("Confirm delete", nullptr,
+    ImGui::OpenPopup("###ConfirmDelete");
+    if (ImGui::BeginPopupModal(T("Confirm delete###ConfirmDelete"), nullptr,
                                ImGuiWindowFlags_AlwaysAutoResize)) {
         ImGui::Text(T("Delete %s? You can undo with Ctrl+Z."),
                     st.pending_delete_name.c_str());
@@ -3091,10 +3093,10 @@ inline void RenderDeleteModal(ConfiguratorState &st) {
 inline void RenderOpenConfirmModal(ConfiguratorState &st) {
     if (!st.open_confirm_pending)
         return;
-    ImGui::OpenPopup("Unsaved changes");
-    if (ImGui::BeginPopupModal("Unsaved changes", nullptr,
+    ImGui::OpenPopup("###UnsavedChanges");
+    if (ImGui::BeginPopupModal(T("Unsaved changes###UnsavedChanges"), nullptr,
                                ImGuiWindowFlags_AlwaysAutoResize)) {
-        ImGui::Text(T("You have unsaved changes. Discard them?"));
+        ImGui::Text("%s", T("You have unsaved changes. Discard them?"));
         if (ImGui::Button(T("Discard"))) {
             st.open_confirm_pending = false;
             ImGui::CloseCurrentPopup();
@@ -3115,10 +3117,10 @@ inline void RenderOpenConfirmModal(ConfiguratorState &st) {
 inline void RenderQuitModal(ConfiguratorState &st) {
     if (!st.quit_requested)
         return;
-    ImGui::OpenPopup("Quit without saving?");
-    if (ImGui::BeginPopupModal("Quit without saving?", nullptr,
+    ImGui::OpenPopup("###QuitModal");
+    if (ImGui::BeginPopupModal(T("Quit without saving?###QuitModal"), nullptr,
                                ImGuiWindowFlags_AlwaysAutoResize)) {
-        ImGui::Text(T("You have unsaved changes. Quit without saving?"));
+        ImGui::Text("%s", T("You have unsaved changes. Quit without saving?"));
         if (ImGui::Button(T("Quit"))) {
             st.quit_confirmed = true;
             st.quit_requested = false;
@@ -3249,8 +3251,8 @@ inline bool DuplicateSelectedItem(ConfiguratorState &st) {
         const nlohmann::json &src = insts[st.sel_instruction];
         const int code = FirstFreeCode(insts, "opcode", 65535);
         if (code < 0) {
-            st.action_msg = "No free instruction opcode left (0-65535 "
-                            "are all used).";
+            st.action_msg =
+                T("No free instruction opcode left (0-65535 are all used).");
             return false;
         }
         nlohmann::json copy = DuplicateItem(
@@ -3297,7 +3299,7 @@ inline bool DuplicateSelectedItem(ConfiguratorState &st) {
         const int code = FirstFreeCode(ops, "code", 255);
         if (code < 0) {
             st.action_msg =
-                "No free ALU code left (0-255 are all used).";
+                T("No free ALU code left (0-255 are all used).");
             return false;
         }
         nlohmann::json copy = DuplicateItem(
@@ -3343,7 +3345,7 @@ inline void HandleKeyboardShortcuts(ConfiguratorState &st) {
         return;
     if (ImGui::Shortcut(ImGuiKey_S | ImGuiMod_Ctrl)) {
         if (st.path.empty())
-            st.action_msg = "No file path set. Type a path above first.";
+            st.action_msg = T("No file path set. Type a path above first.");
         else
             st.SaveToFile(st.path);
     }
@@ -3364,7 +3366,7 @@ inline void HandleKeyboardShortcuts(ConfiguratorState &st) {
 inline void RenderRecentFiles(ConfiguratorState &st) {
     if (st.settings.recent_files.empty())
         return;
-    ImGui::Text(T("Recent:"));
+    ImGui::Text("%s", T("Recent:"));
     for (const std::string &recent : st.settings.recent_files) {
         ImGui::SameLine();
         if (ImGui::Button(recent.c_str()))
@@ -3485,7 +3487,7 @@ inline void InsertExampleHook(ConfiguratorState &st, nlohmann::json &obj,
 inline void OfferDownload(ConfiguratorState &st) {
 #ifdef __EMSCRIPTEN__
     WebPlatform::Download(st.path);
-    st.action_msg += " Downloading it.";
+    st.action_msg += T(" Downloading it.");
 #else
     (void)st;
 #endif
@@ -3496,15 +3498,15 @@ inline void DrawTopBar(ConfiguratorState &st) {
         std::string editable;
         for (const auto &p : AssignmentLock::editable_paths(st.lock_baseline))
             editable += (editable.empty() ? "" : ", ") + p;
-        ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.3f, 1.0f), T("ASSIGNMENT MODE"));
+        ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.3f, 1.0f), "%s", T("ASSIGNMENT MODE"));
         ImGui::SameLine();
         const std::string note = lock->contains("note") && (*lock)["note"].is_string()
                                      ? (*lock)["note"].get<std::string>()
                                      : "";
         ImGui::TextWrapped(T("%s Editable: %s"), note.c_str(),
-                           editable.empty() ? "nothing" : editable.c_str());
+                           editable.empty() ? T("nothing") : editable.c_str());
     }
-    ImGui::Text(T("File:"));
+    ImGui::Text("%s", T("File:"));
     ImGui::SameLine();
     {
         std::string path_value = st.path;
@@ -3519,14 +3521,14 @@ inline void DrawTopBar(ConfiguratorState &st) {
     ImGui::SameLine();
     if (ImGui::Button(T("Save"))) {
         if (st.path.empty())
-            st.action_msg = "No file path set. Type a path above first.";
+            st.action_msg = T("No file path set. Type a path above first.");
         else if (st.SaveToFile(st.path))
             OfferDownload(st);
     }
     ImGui::SameLine();
     if (ImGui::Button(T("Save As"))) {
         if (st.path.empty())
-            st.action_msg = "No file path set. Type a path above first.";
+            st.action_msg = T("No file path set. Type a path above first.");
         else if (st.SaveToFile(st.path))
             OfferDownload(st);
     }
@@ -3561,7 +3563,7 @@ inline void DrawTopBar(ConfiguratorState &st) {
     RenderRecentFiles(st);
 
     const float presets_y0 = ImGui::GetCursorScreenPos().y;
-    ImGui::Text(T("Presets:"));
+    ImGui::Text("%s", T("Presets:"));
     ImGui::SameLine();
     static const char *presets[] = {"tiny4.json", "8bit.json",
                                     "8bit_harvard.json", "16bit.json",
@@ -3587,7 +3589,7 @@ inline void DrawTopBar(ConfiguratorState &st) {
                            st.validation_msg.c_str());
     ImGui::SameLine();
     if (st.dirty)
-        ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.2f, 1.0f), T("(unsaved "
+        ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.2f, 1.0f), "%s", T("(unsaved "
                                                           "changes)"));
     if (!st.action_msg.empty()) {
         ImGui::TextWrapped("%s", st.action_msg.c_str());
@@ -3596,12 +3598,12 @@ inline void DrawTopBar(ConfiguratorState &st) {
     if (ImGui::Button(T("Export JSON"))) {
         if (!st.valid) {
             st.action_msg =
-                "Cannot export: the configuration is invalid (see above).";
+                T("Cannot export: the configuration is invalid (see above).");
         } else if (st.path.empty()) {
-            st.action_msg =
-                "Cannot export: no file path set. Type a path above first.";
+            st.action_msg = T(
+                "Cannot export: no file path set. Type a path above first.");
         } else if (st.SaveToFile(st.path)) {
-            st.action_msg = "Exported JSON to " + st.path + ".";
+            st.action_msg = Tf("Exported JSON to {}.", st.path);
             OfferDownload(st);
         }
     }
@@ -3609,10 +3611,10 @@ inline void DrawTopBar(ConfiguratorState &st) {
     if (ImGui::Button(T("Launch Simulator"))) {
         if (!st.valid) {
             st.action_msg =
-                "Cannot launch: the configuration is invalid (see above).";
+                T("Cannot launch: the configuration is invalid (see above).");
         } else if (st.path.empty()) {
             st.action_msg =
-                "Cannot launch: save the configuration to a file first.";
+                T("Cannot launch: save the configuration to a file first.");
         } else if (st.SaveToFile(st.path)) {
             AppLauncher::LaunchSiblingApp(st.argv0.c_str(), "cpu_sim",
                                           st.path, st.launch_message);
@@ -3625,8 +3627,8 @@ inline void DrawTopBar(ConfiguratorState &st) {
     }
 
     ImGui::SameLine();
-    const char *themes[] = {"Modern Dark", "Retro Amber", "Green Phosphor",
-                            "Flat Classic Windows"};
+    const char *themes[] = {T("Modern Dark"), T("Retro Amber"),
+                            T("Green Phosphor"), T("Flat Classic Windows")};
     int theme_idx = static_cast<int>(st.theme);
     if (ImGui::Combo(T("Theme"), &theme_idx, themes, IM_ARRAYSIZE(themes))) {
         st.theme = static_cast<UITheme>(theme_idx);
@@ -3684,14 +3686,14 @@ inline void UI_Configurator(ConfiguratorState &st) {
             return want_tab == label ? ImGuiTabItemFlags_SetSelected
                                      : ImGuiTabItemFlags_None;
         };
-        if (ImGui::BeginTabItem(T("System"), nullptr, tab_flags("System"))) {
+        if (ImGui::BeginTabItem(T("System###tab_system"), nullptr, tab_flags("System"))) {
             if (want_tab == "System")
                 st.goto_tab.clear();
             st.active_tab = "System";
             ConfiguratorDetail::DrawSystemTab(st);
             ImGui::EndTabItem();
         }
-        if (ImGui::BeginTabItem(T("Registers"), nullptr,
+        if (ImGui::BeginTabItem(T("Registers###tab_registers"), nullptr,
                                 tab_flags("Registers"))) {
             if (want_tab == "Registers")
                 st.goto_tab.clear();
@@ -3699,21 +3701,21 @@ inline void UI_Configurator(ConfiguratorState &st) {
             ConfiguratorDetail::DrawRegistersTab(st);
             ImGui::EndTabItem();
         }
-        if (ImGui::BeginTabItem(T("Memory"), nullptr, tab_flags("Memory"))) {
+        if (ImGui::BeginTabItem(T("Memory###tab_memory"), nullptr, tab_flags("Memory"))) {
             if (want_tab == "Memory")
                 st.goto_tab.clear();
             st.active_tab = "Memory";
             ConfiguratorDetail::DrawMemoryTab(st);
             ImGui::EndTabItem();
         }
-        if (ImGui::BeginTabItem(T("ALU"), nullptr, tab_flags("ALU"))) {
+        if (ImGui::BeginTabItem("ALU", nullptr, tab_flags("ALU"))) {
             if (want_tab == "ALU")
                 st.goto_tab.clear();
             st.active_tab = "ALU";
             ConfiguratorDetail::DrawAluTab(st);
             ImGui::EndTabItem();
         }
-        if (ImGui::BeginTabItem(T("Instructions"), nullptr,
+        if (ImGui::BeginTabItem(T("Instructions###tab_instructions"), nullptr,
                                 tab_flags("Instructions"))) {
             if (want_tab == "Instructions")
                 st.goto_tab.clear();
@@ -3721,7 +3723,7 @@ inline void UI_Configurator(ConfiguratorState &st) {
             ConfiguratorDetail::DrawInstructionsTab(st);
             ImGui::EndTabItem();
         }
-        if (ImGui::BeginTabItem(T("Problems"), nullptr,
+        if (ImGui::BeginTabItem(T("Problems###tab_problems"), nullptr,
                                 tab_flags("Problems"))) {
             if (want_tab == "Problems")
                 st.goto_tab.clear();
@@ -3729,7 +3731,7 @@ inline void UI_Configurator(ConfiguratorState &st) {
             ConfiguratorDetail::DrawProblemsTab(st);
             ImGui::EndTabItem();
         }
-        if (ImGui::BeginTabItem(T("Peripherals"), nullptr,
+        if (ImGui::BeginTabItem(T("Peripherals###tab_peripherals"), nullptr,
                                 tab_flags("Peripherals"))) {
             if (want_tab == "Peripherals")
                 st.goto_tab.clear();
@@ -3737,7 +3739,7 @@ inline void UI_Configurator(ConfiguratorState &st) {
             ConfiguratorDetail::DrawPeripheralsTab(st);
             ImGui::EndTabItem();
         }
-        if (ImGui::BeginTabItem(T("JSON"), nullptr, tab_flags("JSON"))) {
+        if (ImGui::BeginTabItem("JSON", nullptr, tab_flags("JSON"))) {
             if (want_tab == "JSON")
                 st.goto_tab.clear();
             st.active_tab = "JSON";

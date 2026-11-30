@@ -8,10 +8,10 @@ inline void UI_ALUMonitor(CPU &cpu) {
     word_t current_flags =
         (flags_idx != -1) ? cpu.get_registers().read(flags_idx) : 0;
 
-    ImGui::Text(T("Status Flags (from $FLAGS)"));
+    ImGui::Text("%s", T("Status Flags (from $FLAGS)"));
     ImGui::Separator();
     if (flags_idx == -1) {
-        ImGui::TextDisabled(T("No FLAGS register defined."));
+        ImGui::TextDisabled("%s", T("No FLAGS register defined."));
     } else {
         for (const auto &f : cfg.alu_flags) {
             bool active = (current_flags >> f.bit) & 1;

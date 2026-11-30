@@ -58,6 +58,7 @@ static void BuildDefaultLayout(ImGuiID dockspace, ImVec2 size) {
 }
 
 int main(int argc, char **argv) {
+    I18n::Init(); // before anything that creates translated messages
 #ifdef __EMSCRIPTEN__
     // ?config=16bit or ?config=@shared (from the configurator page).
     const std::string config_path =
@@ -105,7 +106,6 @@ int main(int argc, char **argv) {
     Fonts::AddCzechFallback();
     ImGuiIO &io = ImGui::GetIO();
     io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
-    I18n::Init();
     // An imgui.ini written before the windows got language-independent IDs
     // ("Title###Name") would leave every window floating: rebuild the layout.
     bool need_default_layout = !std::filesystem::exists(io.IniFilename);
@@ -149,8 +149,7 @@ int main(int argc, char **argv) {
                 gui.history.clear();
                 gui.stack_frames = StackFrameState();
                 ResetPeripheralsState(cpu.get_config(), p_state);
-                gui.asm_status = "Success! Compiled " + std::to_string(machine_code.size()) +
-                                 " memory units.";
+                gui.asm_status = Tf("Success! Compiled {} memory units.", machine_code.size());
                 gui.asm_error = false;
                 Tour::S().action_result.clear();
                 return;

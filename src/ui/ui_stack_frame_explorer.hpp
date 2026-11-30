@@ -15,8 +15,7 @@ inline void UI_StackFrameExplorer(CPU &cpu, GUIState &gui) {
         sp_idx = regs.find_by_role("sp");
 
     if (sp_idx == -1) {
-        ImGui::TextWrapped(
-            T("This architecture has no stack pointer register defined."));
+        ImGui::TextWrapped("%s", T("This architecture has no stack pointer register defined."));
         ImGui::End();
         return;
     }
@@ -43,7 +42,7 @@ inline void UI_StackFrameExplorer(CPU &cpu, GUIState &gui) {
             FormatHexValue(stack_seg->end, addr_width).c_str());
     } else {
         ImGui::TextColored(ImVec4(1.0f, 0.6f, 0.2f, 1.0f),
-                           T("Warning: SP is outside any defined memory segment."));
+                           "%s", T("Warning: SP is outside any defined memory segment."));
     }
     ImGui::Separator();
 
@@ -105,7 +104,7 @@ inline void UI_StackFrameExplorer(CPU &cpu, GUIState &gui) {
         if (is_sp) {
             ImGui::PopStyleColor();
             ImGui::SameLine();
-            ImGui::TextDisabled(T("<- SP"));
+            ImGui::TextDisabled("%s", T("<- SP"));
         }
 
         if (ImGui::IsItemHovered()) {

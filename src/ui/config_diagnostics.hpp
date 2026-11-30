@@ -22,6 +22,7 @@
 // which the parser guarantees by construction (it assigns the indices
 // itself), so it can never fail on a document the parser accepted.
 
+#include "i18n.hpp"
 #include "core/alu/alu.hpp"
 #include "core/wide_int.hpp"
 #include <algorithm>
@@ -29,6 +30,7 @@
 #include <functional>
 #include <nlohmann/json.hpp>
 #include <string>
+#include <type_traits>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -364,102 +366,100 @@ inline void CheckSystem(const nlohmann::json &doc, const Context &ctx,
     };
     if (!doc.contains("name") || !doc["name"].is_string() ||
         doc["name"].get<std::string>().empty())
-        add("name", "The configuration has no \"name\".",
-            "Set \"name\" to a non-empty string, e.g. \"8-Bit\".");
+        add("name", T("The configuration has no \"name\"."),
+            T("Set \"name\" to a non-empty string, e.g. \"8-Bit\"."));
     if (!doc.contains("data_bus") || !doc["data_bus"].is_object() ||
         !doc["data_bus"].contains("width"))
-        add("data_bus.width", "data_bus.width is missing.",
-            "Set \"data_bus\": { \"width\": 8 } (a multiple of 4 from 4 "
-            "to 128).");
+        add("data_bus.width", T("data_bus.width is missing."),
+            T("Set \"data_bus\": { \"width\": 8 } (a multiple of 4 from 4 "
+              "to 128)."));
     else if (!JsonHasInt(doc["data_bus"], "width"))
-        add("data_bus.width", "data_bus.width is not a number.",
-            "Set \"data_bus.width\" to a whole number, e.g. 8.");
+        add("data_bus.width", T("data_bus.width is not a number."),
+            T("Set \"data_bus.width\" to a whole number, e.g. 8."));
     else if (!ctx.data_width_ok)
         add("data_bus.width",
-            "data_bus.width is " + std::to_string(ctx.data_width) +
-                ", but it must be a multiple of 4 between 4 and 128.",
-            "Set \"data_bus.width\" to a multiple of 4 from 4 to 128, "
-            "e.g. 8.");
+            Tf("data_bus.width is {}, but it must be a multiple of 4 "
+               "between 4 and 128.",
+               ctx.data_width),
+            T("Set \"data_bus.width\" to a multiple of 4 from 4 to 128, "
+              "e.g. 8."));
     if (!doc.contains("address_bus") || !doc["address_bus"].is_object() ||
         !doc["address_bus"].contains("width"))
-        add("address_bus.width", "address_bus.width is missing.",
-            "Set \"address_bus\": { \"width\": 16 } (a multiple of 4 "
-            "from 4 to 128).");
+        add("address_bus.width", T("address_bus.width is missing."),
+            T("Set \"address_bus\": { \"width\": 16 } (a multiple of 4 "
+              "from 4 to 128)."));
     else if (!JsonHasInt(doc["address_bus"], "width"))
-        add("address_bus.width", "address_bus.width is not a number.",
-            "Set \"address_bus.width\" to a whole number, e.g. 16.");
+        add("address_bus.width", T("address_bus.width is not a number."),
+            T("Set \"address_bus.width\" to a whole number, e.g. 16."));
     else if (!ctx.addr_width_ok)
         add("address_bus.width",
-            "address_bus.width is " + std::to_string(ctx.addr_width) +
-                ", but it must be a multiple of 4 between 4 and 128.",
-            "Set \"address_bus.width\" to a multiple of 4 from 4 to 128, "
-            "e.g. 16.");
+            Tf("address_bus.width is {}, but it must be a multiple of 4 "
+               "between 4 and 128.",
+               ctx.addr_width),
+            T("Set \"address_bus.width\" to a multiple of 4 from 4 to 128, "
+              "e.g. 16."));
     if (doc.contains("instruction_set") &&
         doc["instruction_set"].is_object() &&
         doc["instruction_set"].contains("opcode_width")) {
         const int ow = ctx.opcode_width;
         if (!JsonHasInt(doc["instruction_set"], "opcode_width"))
             add("instruction_set.opcode_width",
-                "instruction_set.opcode_width is not a number.",
-                "Set \"opcode_width\" to a whole number from 1 to 16.");
+                T("instruction_set.opcode_width is not a number."),
+                T("Set \"opcode_width\" to a whole number from 1 to 16."));
         else if (ow < 1 || ow > 16 ||
                  (ctx.data_width_ok && ow > ctx.data_width))
             add("instruction_set.opcode_width",
-                "opcode_width is " + std::to_string(ow) +
-                    ", but it must be from 1 to 16 and no wider than the "
-                    "data bus (" +
-                    std::to_string(ctx.data_width) + " bits).",
-                "Set \"opcode_width\" to a number from 1 to 16 that is "
-                "at most the data-bus width, e.g. 8.");
+                Tf("opcode_width is {}, but it must be from 1 to 16 and no "
+                   "wider than the data bus ({} bits).",
+                   ow, ctx.data_width),
+                T("Set \"opcode_width\" to a number from 1 to 16 that is "
+                  "at most the data-bus width, e.g. 8."));
     }
     if (!doc.contains("memory") || !doc["memory"].is_object())
-        add("memory", "The \"memory\" object is missing.",
-            "Add \"memory\": { \"size\": 65536 } (and \"segments\" if "
-            "needed).");
+        add("memory", T("The \"memory\" object is missing."),
+            T("Add \"memory\": { \"size\": 65536 } (and \"segments\" if "
+              "needed)."));
     else {
         if (!doc["memory"].contains("size"))
-            add("memory.size", "memory.size is missing.",
-                "Set \"memory.size\" to the memory size in bytes, e.g. "
-                "65536.");
+            add("memory.size", T("memory.size is missing."),
+                T("Set \"memory.size\" to the memory size in bytes, e.g. "
+                  "65536."));
         else if (!ctx.memory_size_ok)
             add("memory.size",
-                "memory.size (\"" +
-                    ScalarText(doc["memory"]["size"]) +
-                    "\") cannot be parsed as a number.",
-                "Set \"memory.size\" to a decimal number or a \"0x...\" "
-                "string, e.g. 65536.");
+                Tf("memory.size (\"{}\") cannot be parsed as a number.",
+                   ScalarText(doc["memory"]["size"])),
+                T("Set \"memory.size\" to a decimal number or a \"0x...\" "
+                  "string, e.g. 65536."));
         else if (ctx.memory_size == 0)
-            add("memory.size", "memory.size is 0.",
-                "Set \"memory.size\" to at least 1 byte, e.g. 65536.");
+            add("memory.size", T("memory.size is 0."),
+                T("Set \"memory.size\" to at least 1 byte, e.g. 65536."));
         else if (ctx.addr_width_ok && ctx.addr_width < 128 &&
                  ctx.memory_size >
                      (static_cast<word_t>(1) << ctx.addr_width))
             add("memory.size",
-                "memory.size is " +
-                    word_to_dec_string(ctx.memory_size) +
-                    " bytes, but a " +
-                    std::to_string(ctx.addr_width) +
-                    "-bit address bus can only address " +
-                    word_to_dec_string(static_cast<word_t>(1)
-                                       << ctx.addr_width) +
-                    " bytes.",
-                "Set \"memory.size\" to at most " +
-                    word_to_dec_string(static_cast<word_t>(1)
-                                       << ctx.addr_width) +
-                    " (2 to the power of the address-bus width), or "
-                    "widen \"address_bus.width\".");
+                Tf("memory.size is {} bytes, but a {}-bit address bus can "
+                   "only address {} bytes.",
+                   word_to_dec_string(ctx.memory_size), ctx.addr_width,
+                   word_to_dec_string(static_cast<word_t>(1)
+                                      << ctx.addr_width)),
+                Tf("Set \"memory.size\" to at most {} (2 to the power of "
+                   "the address-bus width), or widen "
+                   "\"address_bus.width\".",
+                   word_to_dec_string(static_cast<word_t>(1)
+                                      << ctx.addr_width)));
         const std::string endianness =
             JsonString(doc["memory"], "endianness", "little");
         if (endianness != "little" && endianness != "big")
             add("memory.endianness",
-                "memory.endianness is \"" + endianness + "\".",
-                "Set \"endianness\" to \"little\" or \"big\".");
+                Tf("memory.endianness is \"{}\".", endianness),
+                T("Set \"endianness\" to \"little\" or \"big\"."));
         const std::string arch =
             JsonString(doc["memory"], "architecture", "von_neumann");
         if (arch != "von_neumann" && arch != "harvard")
             add("memory.architecture",
-                "memory.architecture is \"" + arch + "\".",
-                "Set \"architecture\" to \"von_neumann\" or \"harvard\".");
+                Tf("memory.architecture is \"{}\".", arch),
+                T("Set \"architecture\" to \"von_neumann\" or "
+                  "\"harvard\"."));
     }
 }
 
@@ -473,10 +473,10 @@ inline void CheckRegisters(const nlohmann::json &doc, const Context &ctx,
     };
     if (!doc.contains("registers") || !doc["registers"].is_object()) {
         if (doc.contains("registers"))
-            add("", "\"registers\" must be an object with "
-                   "\"general_purpose\" and \"special\" arrays.",
-                "Set \"registers\": { \"general_purpose\": [...], "
-                "\"special\": [...] }.");
+            add("", T("\"registers\" must be an object with "
+                      "\"general_purpose\" and \"special\" arrays."),
+                T("Set \"registers\": { \"general_purpose\": [...], "
+                  "\"special\": [...] }."));
         return;
     }
     std::unordered_set<std::string> seen;
@@ -499,9 +499,9 @@ inline void CheckRegisters(const nlohmann::json &doc, const Context &ctx,
             const std::string name = JsonString(reg, "name");
             std::string loc;
             if (!reg.contains("name") || !reg["name"].is_string())
-                loc = "(no name)";
+                loc = T("(no name)");
             else if (name.empty())
-                loc = "(empty name)";
+                loc = T("(empty name)");
             else {
                 const int n = ++counts[name];
                 loc = "'" + name + "'";
@@ -509,17 +509,17 @@ inline void CheckRegisters(const nlohmann::json &doc, const Context &ctx,
                     loc += " (#" + std::to_string(n) + ")";
             }
             if (!reg.contains("name") || !reg["name"].is_string())
-                wadd(loc, "A register has no \"name\".",
-                    "Give the register a \"name\", e.g. \"R4\".");
+                wadd(loc, T("A register has no \"name\"."),
+                    T("Give the register a \"name\", e.g. \"R4\"."));
             else if (name.empty())
-                wadd(loc, "A register has an empty \"name\".",
-                    "Give the register a non-empty, unique \"name\", "
-                    "e.g. \"R4\".");
+                wadd(loc, T("A register has an empty \"name\"."),
+                    T("Give the register a non-empty, unique \"name\", "
+                      "e.g. \"R4\"."));
             else if (!seen.insert(name).second)
                 wadd(loc,
-                    "Register name '" + name + "' is used more than once.",
-                    "Rename this register to a name no other register "
-                    "(including sub-registers) uses.");
+                    Tf("Register name '{}' is used more than once.", name),
+                    T("Rename this register to a name no other register "
+                      "(including sub-registers) uses."));
             const std::string role = JsonString(reg, "role", parent_role);
             if (role == "pc" || role == "program_counter")
                 ++pc_count;
@@ -528,93 +528,86 @@ inline void CheckRegisters(const nlohmann::json &doc, const Context &ctx,
             else if (role == "flags" || role == "status_flags")
                 ++flags_count;
             if (!JsonHasInt(reg, "width"))
-                wadd(loc, "Register '" + name + "' has no numeric \"width\".",
-                    "Set \"width\" to a number from 1 to 128, e.g. 8.");
+                wadd(loc, Tf("Register '{}' has no numeric \"width\".", name),
+                    T("Set \"width\" to a number from 1 to 128, e.g. 8."));
             const int width = JsonInt(reg, "width", 0);
             if (JsonHasInt(reg, "width") && (width < 1 || width > 128))
                 wadd(loc,
-                    "Register '" + name + "' has width " +
-                        std::to_string(width) +
-                        ", but width must be from 1 to 128.",
-                    "Set \"width\" to a number from 1 to 128, e.g. 8.");
+                    Tf("Register '{}' has width {}, but width must be from "
+                       "1 to 128.",
+                       name, width),
+                    T("Set \"width\" to a number from 1 to 128, e.g. 8."));
             if (reg.contains("initial")) {
                 word_t initial = 0;
                 if (!TryWord(reg["initial"], initial))
                     wadd(loc,
-                        "Register '" + name + "' has an initial value (\"" +
-                            ScalarText(reg["initial"]) +
-                            "\") that cannot be parsed as a number.",
-                        "Set \"initial\" to a decimal number or a "
-                        "\"0x...\" string, e.g. 0.");
+                        Tf("Register '{}' has an initial value (\"{}\") "
+                           "that cannot be parsed as a number.",
+                           name, ScalarText(reg["initial"])),
+                        T("Set \"initial\" to a decimal number or a "
+                          "\"0x...\" string, e.g. 0."));
                 else if (width >= 1 && width <= 128 &&
                          initial > mask_for_width(width))
                     wadd(loc,
-                        "Register '" + name + "' has initial value " +
-                            word_to_dec_string(initial) +
-                            ", which does not fit in " +
-                            std::to_string(width) +
-                            " bits (max " +
-                            word_to_dec_string(mask_for_width(width)) +
-                            ").",
-                        "Set \"initial\" to a value from 0 to " +
-                            word_to_dec_string(mask_for_width(width)) +
-                            ".");
+                        Tf("Register '{}' has initial value {}, which does "
+                           "not fit in {} bits (max {}).",
+                           name, word_to_dec_string(initial), width,
+                           word_to_dec_string(mask_for_width(width))),
+                        Tf("Set \"initial\" to a value from 0 to {}.",
+                           word_to_dec_string(mask_for_width(width))));
             }
             const std::string own_role = JsonString(reg, "role");
             if (!own_role.empty() && !IsKnownRole(own_role))
                 wadd(loc,
-                    "Register '" + name + "' has unknown role \"" +
-                        own_role + "\".",
-                    "Set \"role\" to one of: pc, sp, flags, ir, "
-                    "accumulator, program_counter, stack_pointer, "
-                    "status_flags (or remove \"role\").");
+                    Tf("Register '{}' has unknown role \"{}\".", name,
+                       own_role),
+                    T("Set \"role\" to one of: pc, sp, flags, ir, "
+                      "accumulator, program_counter, stack_pointer, "
+                      "status_flags (or remove \"role\")."));
             if (parent_width >= 0) {
                 if (reg.contains("mask")) {
                     int active = 0;
                     if (!MaskActiveBits(reg["mask"], width, parent_width,
                                         active))
                         wadd(loc,
-                            "Sub-register '" + name + "' has a mask (\"" +
-                                ScalarText(reg["mask"]) +
-                                "\") that cannot be parsed.",
-                            "Set \"mask\" to a \"0b...\" or \"0x...\" "
-                            "string, e.g. \"0b0101\".");
+                            Tf("Sub-register '{}' has a mask (\"{}\") that "
+                               "cannot be parsed.",
+                               name, ScalarText(reg["mask"])),
+                            T("Set \"mask\" to a \"0b...\" or \"0x...\" "
+                              "string, e.g. \"0b0101\"."));
                     else if (active < width)
                         wadd(loc,
-                            "Sub-register '" + name + "' is " +
-                                std::to_string(width) +
-                                " bits wide, but its mask only selects " +
-                                std::to_string(active) +
-                                " bit(s) of parent '" + parent_name + "'.",
-                            "Widen the mask (add 1 bits) or narrow "
-                            "\"width\" to " +
-                                std::to_string(active) + ".");
+                            Tf("Sub-register '{}' is {} bits wide, but its "
+                               "mask only selects {} bit(s) of parent "
+                               "'{}'.",
+                               name, width, active, parent_name),
+                            Tf("Widen the mask (add 1 bits) or narrow "
+                               "\"width\" to {}.",
+                               active));
                 } else {
                     const int offset = JsonInt(reg, "offset", 0);
                     if (reg.contains("offset") &&
                         !JsonHasInt(reg, "offset"))
                         wadd(loc,
-                            "Sub-register '" + name +
-                                "' has a non-numeric \"offset\".",
-                            "Set \"offset\" to a whole number, e.g. 0.");
+                            Tf("Sub-register '{}' has a non-numeric "
+                               "\"offset\".",
+                               name),
+                            T("Set \"offset\" to a whole number, e.g. 0."));
                     else if (offset < 0)
                         wadd(loc,
-                            "Sub-register '" + name + "' has a negative "
-                            "offset (" +
-                                std::to_string(offset) + ").",
-                            "Set \"offset\" to a number from 0, e.g. 0.");
+                            Tf("Sub-register '{}' has a negative offset "
+                               "({}).",
+                               name, offset),
+                            T("Set \"offset\" to a number from 0, e.g. 0."));
                     else if (offset + width > parent_width)
                         wadd(loc,
-                            "Sub-register '" + name + "' (offset " +
-                                std::to_string(offset) + ", width " +
-                                std::to_string(width) +
-                                ") reaches past its parent '" +
-                                parent_name + "' (" +
-                                std::to_string(parent_width) + " bits).",
-                            "Set \"offset\" so that offset + width is at "
-                            "most " +
-                                std::to_string(parent_width) +
-                                ", or narrow \"width\".");
+                            Tf("Sub-register '{}' (offset {}, width {}) "
+                               "reaches past its parent '{}' ({} bits).",
+                               name, offset, width, parent_name,
+                               parent_width),
+                            Tf("Set \"offset\" so that offset + width is at "
+                               "most {}, or narrow \"width\".",
+                               parent_width));
                 }
             }
             if (reg.contains("sub_registers") &&
@@ -634,23 +627,23 @@ inline void CheckRegisters(const nlohmann::json &doc, const Context &ctx,
     }
     (void)ctx;
     if (pc_count != 1)
-        add("", "There are " + std::to_string(pc_count) +
-                    " registers with the program_counter (pc) role; "
-                    "exactly one is required.",
-            "Give exactly one register (usually the PC) the role "
-            "\"program_counter\" and remove the role from the others.");
+        add("", Tf("There are {} registers with the program_counter (pc) "
+                   "role; exactly one is required.",
+                   pc_count),
+            T("Give exactly one register (usually the PC) the role "
+              "\"program_counter\" and remove the role from the others."));
     if (sp_count > 1)
-        add("", "There are " + std::to_string(sp_count) +
-                    " registers with the stack_pointer (sp) role; at most "
-                    "one is allowed.",
-            "Keep the role \"stack_pointer\" on one register (usually "
-            "the SP) and remove it from the others.");
+        add("", Tf("There are {} registers with the stack_pointer (sp) "
+                   "role; at most one is allowed.",
+                   sp_count),
+            T("Keep the role \"stack_pointer\" on one register (usually "
+              "the SP) and remove it from the others."));
     if (flags_count > 1)
-        add("", "There are " + std::to_string(flags_count) +
-                    " registers with the status_flags (flags) role; at "
-                    "most one is allowed.",
-            "Keep the role \"status_flags\" on one register (usually "
-            "the FLAGS register) and remove it from the others.");
+        add("", Tf("There are {} registers with the status_flags (flags) "
+                   "role; at most one is allowed.",
+                   flags_count),
+            T("Keep the role \"status_flags\" on one register (usually "
+              "the FLAGS register) and remove it from the others."));
 }
 
 inline void CheckAlu(const nlohmann::json &doc, const Context &ctx,
@@ -665,13 +658,15 @@ inline void CheckAlu(const nlohmann::json &doc, const Context &ctx,
         return;
     const auto &alu = doc["alu"];
     if (alu.contains("flags") && alu["flags"].is_array()) {
+        // The "flag ..." locations below stay English: the configurator
+        // tells flag issues from operation issues by that prefix.
         if (!alu["flags"].empty() && ctx.flags_width == 0)
             add("flags",
-                "Flags are defined, but no register has the "
-                "flags/status_flags role, so no flag bit is valid.",
-                "Give one register the role \"status_flags\" (usually a "
-                "FLAGS register), e.g. { \"name\": \"FLAGS\", \"width\": "
-                "8, \"role\": \"status_flags\" }.");
+                T("Flags are defined, but no register has the "
+                  "flags/status_flags role, so no flag bit is valid."),
+                T("Give one register the role \"status_flags\" (usually a "
+                  "FLAGS register), e.g. { \"name\": \"FLAGS\", \"width\": "
+                  "8, \"role\": \"status_flags\" }."));
         std::unordered_set<std::string> seen_names;
         std::unordered_set<int> seen_bits;
         for (size_t fi = 0; fi < alu["flags"].size(); ++fi) {
@@ -688,45 +683,41 @@ inline void CheckAlu(const nlohmann::json &doc, const Context &ctx,
                 add(l, problem, fix, static_cast<int>(fi), name);
             };
             if (!f.contains("name") || !f["name"].is_string())
-                fadd("flag (no name)", "A flag has no \"name\".",
-                    "Give the flag a \"name\", e.g. \"Z\".");
+                fadd("flag (no name)", T("A flag has no \"name\"."),
+                    T("Give the flag a \"name\", e.g. \"Z\"."));
             else if (name.empty())
-                fadd(loc, "A flag has an empty \"name\".",
-                    "Give the flag a non-empty \"name\", e.g. \"Z\".");
+                fadd(loc, T("A flag has an empty \"name\"."),
+                    T("Give the flag a non-empty \"name\", e.g. \"Z\"."));
             else if (!seen_names.insert(name).second)
-                fadd(loc, "Flag name '" + name + "' is used more than once.",
-                    "Rename this flag to a name no other flag uses.");
+                fadd(loc, Tf("Flag name '{}' is used more than once.", name),
+                    T("Rename this flag to a name no other flag uses."));
             if (!JsonHasInt(f, "bit"))
-                fadd(loc, "Flag '" + name + "' has no numeric \"bit\".",
-                    "Set \"bit\" to a whole number from 0 to " +
-                        std::to_string(ctx.flags_width - 1) + ".");
+                fadd(loc, Tf("Flag '{}' has no numeric \"bit\".", name),
+                    Tf("Set \"bit\" to a whole number from 0 to {}.",
+                       ctx.flags_width - 1));
             else {
                 const int bit = JsonInt(f, "bit", 0);
                 if (ctx.flags_width > 0 &&
                     (bit < 0 || bit >= ctx.flags_width))
                     fadd(loc,
-                        "Flag '" + name + "' uses bit " +
-                            std::to_string(bit) +
-                            ", but the FLAGS register is only " +
-                            std::to_string(ctx.flags_width) +
-                            " bits wide (bits 0.." +
-                            std::to_string(ctx.flags_width - 1) + ").",
-                        "Set \"bit\" to a number from 0 to " +
-                            std::to_string(ctx.flags_width - 1) + ".");
+                        Tf("Flag '{}' uses bit {}, but the FLAGS register is "
+                           "only {} bits wide (bits 0..{}).",
+                           name, bit, ctx.flags_width, ctx.flags_width - 1),
+                        Tf("Set \"bit\" to a number from 0 to {}.",
+                           ctx.flags_width - 1));
                 if (!seen_bits.insert(bit).second)
                     fadd(loc,
-                        "Flag bit " + std::to_string(bit) +
-                            " is used by more than one flag.",
-                        "Give this flag a bit no other flag uses (0.." +
-                            std::to_string(ctx.flags_width - 1) + ").");
+                        Tf("Flag bit {} is used by more than one flag.", bit),
+                        Tf("Give this flag a bit no other flag uses (0..{}).",
+                           ctx.flags_width - 1));
             }
             const std::string expr = JsonString(f, "expression");
             if (!expr.empty() && !ValidFlagExpression(expr))
                 fadd(loc,
-                    "Flag '" + name + "' has an invalid expression \"" +
-                        expr + "\".",
-                    "Use only a, b, c, res and max_val in the "
-                    "expression, e.g. \"res & 1\".");
+                    Tf("Flag '{}' has an invalid expression \"{}\".", name,
+                       expr),
+                    T("Use only a, b, c, res and max_val in the "
+                      "expression, e.g. \"res & 1\"."));
         }
     }
     if (!alu.contains("operations") || !alu["operations"].is_array())
@@ -737,7 +728,7 @@ inline void CheckAlu(const nlohmann::json &doc, const Context &ctx,
         const auto &op = alu["operations"][oi];
         const std::string name = JsonString(op, "name");
         const std::string loc =
-            "operation '" + (name.empty() ? std::string("?") : name) + "'";
+            Tf("operation '{}'", name.empty() ? std::string("?") : name);
         // Operation issues navigate to this operation in the ALU tab's
         // operations list (sel_alu_op).
         auto oadd = [&](const std::string &l, const std::string &problem,
@@ -745,54 +736,51 @@ inline void CheckAlu(const nlohmann::json &doc, const Context &ctx,
             add(l, problem, fix, static_cast<int>(oi), name);
         };
         if (!op.contains("name") || !op["name"].is_string())
-            oadd("operation (no name)", "An ALU operation has no \"name\".",
-                "Give the operation a \"name\", e.g. \"ADD\".");
+            oadd(T("operation (no name)"), T("An ALU operation has no \"name\"."),
+                T("Give the operation a \"name\", e.g. \"ADD\"."));
         else if (name.empty())
-            oadd(loc, "An ALU operation has an empty \"name\".",
-                "Give the operation a non-empty \"name\", e.g. \"ADD\".");
+            oadd(loc, T("An ALU operation has an empty \"name\"."),
+                T("Give the operation a non-empty \"name\", e.g. \"ADD\"."));
         else if (!seen_names.insert(name).second)
             oadd(loc,
-                "ALU operation name '" + name + "' is used more than "
-                "once.",
-                "Rename this operation to a name no other ALU operation "
-                "uses.");
+                Tf("ALU operation name '{}' is used more than once.", name),
+                T("Rename this operation to a name no other ALU operation "
+                  "uses."));
         if (op.contains("code") && !JsonHasInt(op, "code"))
             oadd(loc,
-                "ALU operation '" + name +
-                    "' has a non-numeric \"code\".",
-                "Set \"code\" to a whole number from 0 to 255.");
+                Tf("ALU operation '{}' has a non-numeric \"code\".", name),
+                T("Set \"code\" to a whole number from 0 to 255."));
         else {
             // The loader defaults a missing code to 0, so two code-less
             // operations collide on code 0.
             const int code = JsonInt(op, "code", 0);
             if (code < 0 || code > 255)
                 oadd(loc,
-                    "ALU operation '" + name + "' has code " +
-                        std::to_string(code) +
-                        ", but codes must be from 0 to 255.",
-                    "Set \"code\" to a number from 0 to 255.");
+                    Tf("ALU operation '{}' has code {}, but codes must be "
+                       "from 0 to 255.",
+                       name, code),
+                    T("Set \"code\" to a number from 0 to 255."));
             else if (!seen_codes.insert(code).second)
                 oadd(loc,
-                    "ALU code " + std::to_string(code) +
-                        " is used by more than one operation.",
-                    "Give this operation a free code (0-255); the first "
-                    "free code is " +
-                        std::to_string(FirstFree(seen_codes, 255)) +
-                        ". (The configurator assigns it automatically "
-                        "for new operations.)");
+                    Tf("ALU code {} is used by more than one operation.",
+                       code),
+                    Tf("Give this operation a free code (0-255); the first "
+                       "free code is {}. (The configurator assigns it "
+                       "automatically for new operations.)",
+                       FirstFree(seen_codes, 255)));
         }
         if (op.contains("latency")) {
             if (!JsonHasInt(op, "latency"))
                 oadd(loc,
-                    "ALU operation '" + name +
-                        "' has a non-numeric \"latency\".",
-                    "Set \"latency\" to a whole number of at least 1.");
+                    Tf("ALU operation '{}' has a non-numeric \"latency\".",
+                       name),
+                    T("Set \"latency\" to a whole number of at least 1."));
             else if (JsonInt(op, "latency", 1) < 1)
                 oadd(loc,
-                    "ALU operation '" + name + "' has latency " +
-                        std::to_string(JsonInt(op, "latency", 1)) +
-                        ", but latency must be at least 1 cycle.",
-                    "Set \"latency\" to 1 or more.");
+                    Tf("ALU operation '{}' has latency {}, but latency must "
+                       "be at least 1 cycle.",
+                       name, JsonInt(op, "latency", 1)),
+                    T("Set \"latency\" to 1 or more."));
         }
         if (op.contains("program")) {
             std::vector<std::string> lines;
@@ -812,37 +800,37 @@ inline void CheckAlu(const nlohmann::json &doc, const Context &ctx,
             }
             if (!ok_shape)
                 oadd(loc,
-                    "ALU operation '" + name +
-                        "' has a \"program\" that is neither a string "
-                        "nor an array of strings.",
-                    "Set \"program\" to an array of source lines, e.g. "
-                    "[\"acc = 0;\", \"return acc;\"].");
+                    Tf("ALU operation '{}' has a \"program\" that is "
+                       "neither a string nor an array of strings.",
+                       name),
+                    T("Set \"program\" to an array of source lines, e.g. "
+                      "[\"acc = 0;\", \"return acc;\"]."));
             else if (!ALU::is_valid_program(lines))
                 oadd(loc,
-                    "The program of ALU operation '" + name +
-                        "' does not parse.",
-                    "Check the mini-language: statements end with ';', "
-                    "loops look like \"for i in 0..width { ... }\", "
-                    "every block needs a matching '}', and the program "
-                    "should end with \"return <expr>;\" (see "
-                    "CONFIGURATION.md 4.4).");
+                    Tf("The program of ALU operation '{}' does not parse.",
+                       name),
+                    T("Check the mini-language: statements end with ';', "
+                      "loops look like \"for i in 0..width { ... }\", "
+                      "every block needs a matching '}', and the program "
+                      "should end with \"return <expr>;\" (see "
+                      "CONFIGURATION.md 4.4)."));
         } else {
             const std::string expr = JsonString(op, "expression");
             if (expr.empty())
                 oadd(loc,
-                    "ALU operation '" + name +
-                        "' has neither a valid \"expression\" nor a "
-                        "\"program\".",
-                    "Set \"expression\" to a valid expression using a, "
-                    "b, c, e.g. \"a + b\", or use \"program\" instead.");
+                    Tf("ALU operation '{}' has neither a valid "
+                       "\"expression\" nor a \"program\".",
+                       name),
+                    T("Set \"expression\" to a valid expression using a, "
+                      "b, c, e.g. \"a + b\", or use \"program\" instead."));
             else if (!ALU::is_valid_expression(expr))
                 oadd(loc,
-                    "ALU operation '" + name + "' has an invalid "
-                    "expression \"" +
-                        expr + "\".",
-                    "Fix the expression: it must use a, b, c and "
-                    "balanced parentheses, e.g. \"a + b\". (See "
-                    "CONFIGURATION.md 4.3.)");
+                    Tf("ALU operation '{}' has an invalid expression "
+                       "\"{}\".",
+                       name, expr),
+                    T("Fix the expression: it must use a, b, c and "
+                      "balanced parentheses, e.g. \"a + b\". (See "
+                      "CONFIGURATION.md 4.3.)"));
         }
     }
 }
@@ -917,17 +905,15 @@ inline void CheckOperand(const Context &ctx,
                          const std::string &value, bool writable,
                          std::vector<Issue> &out, int nav_index,
                          const std::string &nav_name) {
-    const std::string prefix = "Micro-op " + std::to_string(uop_index) +
-                               " (" + action + ") argument '" + arg_key +
-                               "': ";
     auto add = [&](const std::string &problem, const std::string &fix) {
-        out.push_back({where, prefix + problem, fix, "Instructions",
-                       nav_index, nav_name});
+        out.push_back({where, problem, fix, "Instructions", nav_index,
+                       nav_name});
     };
     if (value.empty()) {
-        add("is empty.",
-            "Set \"" + arg_key + "\" to an operand reference, e.g. " +
-                ExampleForArg(arg_key) + ".");
+        add(Tf("Micro-op {} ({}) argument '{}': is empty.", uop_index,
+               action, arg_key),
+            Tf("Set \"{}\" to an operand reference, e.g. {}.", arg_key,
+               ExampleForArg(arg_key)));
         return;
     }
     if (value[0] == '@') {
@@ -939,21 +925,24 @@ inline void CheckOperand(const Context &ctx,
                     operands += ", ";
                 operands += op;
             }
-            add("'" + value +
-                    "' is not an encoding operand of this instruction.",
-                "Use one of this instruction's encoding operands: " +
-                    (operands.empty() ? std::string("(none defined)")
-                                     : operands) +
-                    ", or add \"" + name +
-                    "\" to the instruction's \"encoding\".");
+            add(Tf("Micro-op {} ({}) argument '{}': '{}' is not an "
+                   "encoding operand of this instruction.",
+                   uop_index, action, arg_key, value),
+                Tf("Use one of this instruction's encoding operands: {}, "
+                   "or add \"{}\" to the instruction's \"encoding\".",
+                   operands.empty() ? std::string(T("(none defined)"))
+                                    : operands,
+                   name));
         } else if (writable &&
                    name != "dest" && name != "src" &&
                    name != "addr_reg") {
-            add("'" + value +
-                    "' cannot be written to; only @dest, @src and "
-                    "@addr_reg are writable targets.",
-                "Change \"" + arg_key + "\" to \"@dest\" (or \"@src\" / "
-                "\"@addr_reg\").");
+            add(Tf("Micro-op {} ({}) argument '{}': '{}' cannot be written "
+                   "to; only @dest, @src and @addr_reg are writable "
+                   "targets.",
+                   uop_index, action, arg_key, value),
+                Tf("Change \"{}\" to \"@dest\" (or \"@src\" / "
+                   "\"@addr_reg\").",
+                   arg_key));
         }
         return;
     }
@@ -965,16 +954,18 @@ inline void CheckOperand(const Context &ctx,
             return;
         if (name == "NEXT_PC") {
             if (writable)
-                add("'" + value +
-                        "' is read-only and cannot be written to.",
-                    "Write to \"@dest\" or \"$PC\" instead.");
+                add(Tf("Micro-op {} ({}) argument '{}': '{}' is read-only "
+                       "and cannot be written to.",
+                       uop_index, action, arg_key, value),
+                    T("Write to \"@dest\" or \"$PC\" instead."));
             return;
         }
         if (!ctx.reg_names.count(name)) {
-            add("'" + value +
-                    "' is not a register in this configuration.",
-                "Use \"$PC\", \"$SP\", \"$FLAGS\", \"$NEXT_PC\", or one "
-                "of the configured register names.");
+            add(Tf("Micro-op {} ({}) argument '{}': '{}' is not a register "
+                   "in this configuration.",
+                   uop_index, action, arg_key, value),
+                T("Use \"$PC\", \"$SP\", \"$FLAGS\", \"$NEXT_PC\", or one "
+                  "of the configured register names."));
         }
         return;
     }
@@ -984,27 +975,31 @@ inline void CheckOperand(const Context &ctx,
         if (body == "WORD_SIZE" || body == "ADDR_SIZE")
             return; // valid named literal
         if (writable) {
-            add("literal '" + value + "' cannot be written to.",
-                "Write to \"@dest\" or \"$PC\" instead.");
+            add(Tf("Micro-op {} ({}) argument '{}': literal '{}' cannot be "
+                   "written to.",
+                   uop_index, action, arg_key, value),
+                T("Write to \"@dest\" or \"$PC\" instead."));
         } else if (!TryWord(nlohmann::json(body), literal)) {
-            add("literal '" + value + "' cannot be parsed as a number.",
-                "Use a decimal, \"0x...\" or \"0b...\" literal, or "
-                "\"#WORD_SIZE\" / \"#ADDR_SIZE\".");
+            add(Tf("Micro-op {} ({}) argument '{}': literal '{}' cannot be "
+                   "parsed as a number.",
+                   uop_index, action, arg_key, value),
+                T("Use a decimal, \"0x...\" or \"0b...\" literal, or "
+                  "\"#WORD_SIZE\" / \"#ADDR_SIZE\"."));
         }
         return;
     }
     if (writable)
-        add("'" + value +
-                "' is not a writable operand; operand references must "
-                "start with @ or $.",
-            "Use \"@dest\" for an instruction operand or \"$PC\" for a "
-            "register.");
+        add(Tf("Micro-op {} ({}) argument '{}': '{}' is not a writable "
+               "operand; operand references must start with @ or $.",
+               uop_index, action, arg_key, value),
+            T("Use \"@dest\" for an instruction operand or \"$PC\" for a "
+              "register."));
     else
-        add("'" + value +
-                "' is not an operand reference; it must start with @, $ "
-                "or #.",
-            "Use \"@dest\" for an instruction operand, \"$PC\" for a "
-            "register, or \"#1\" for a literal.");
+        add(Tf("Micro-op {} ({}) argument '{}': '{}' is not an operand "
+               "reference; it must start with @, $ or #.",
+               uop_index, action, arg_key, value),
+            T("Use \"@dest\" for an instruction operand, \"$PC\" for a "
+              "register, or \"#1\" for a literal."));
 }
 
 inline void DiagnoseOneInstruction(const nlohmann::json &doc,
@@ -1017,9 +1012,9 @@ inline void DiagnoseOneInstruction(const nlohmann::json &doc,
     std::string loc;
     if (!inst.is_object() || !inst.contains("name") ||
         !inst["name"].is_string())
-        loc = "(no name)";
+        loc = T("(no name)");
     else if (name.empty())
-        loc = "(empty name)";
+        loc = T("(empty name)");
     else if (index >= 0)
         loc = "'" + name + "' (#" + std::to_string(index) + ")";
     else
@@ -1031,21 +1026,21 @@ inline void DiagnoseOneInstruction(const nlohmann::json &doc,
         out.push_back({where, problem, fix, "Instructions", index, name});
     };
     if (!inst.is_object()) {
-        add("An instruction is not a JSON object.",
-            "Replace it with an object like { \"name\": \"ADD\", "
-            "\"opcode\": 0, \"encoding\": [0], \"microcode\": [...] }.");
+        add(T("An instruction is not a JSON object."),
+            T("Replace it with an object like { \"name\": \"ADD\", "
+              "\"opcode\": 0, \"encoding\": [0], \"microcode\": [...] }."));
         return;
     }
     if (!inst.contains("name") || !inst["name"].is_string())
-        add("The instruction has no \"name\".",
-            "Set \"name\" to a unique non-empty string, e.g. \"ADD\".");
+        add(T("The instruction has no \"name\"."),
+            T("Set \"name\" to a unique non-empty string, e.g. \"ADD\"."));
     else if (name.empty())
-        add("The instruction has an empty \"name\".",
-            "Set \"name\" to a unique non-empty string, e.g. \"ADD\".");
+        add(T("The instruction has an empty \"name\"."),
+            T("Set \"name\" to a unique non-empty string, e.g. \"ADD\"."));
     else if (meta.name_counts.count(name) && meta.name_counts.at(name) > 1)
-        add("Instruction name '" + name + "' is used more than once.",
-            "Rename this instruction to a name no other instruction "
-            "uses.");
+        add(Tf("Instruction name '{}' is used more than once.", name),
+            T("Rename this instruction to a name no other instruction "
+              "uses."));
     const bool has_opcode = JsonHasInt(inst, "opcode");
     const int opcode = JsonInt(inst, "opcode", 0);
     const int max_opcode = (ctx.opcode_width >= 1 &&
@@ -1054,40 +1049,39 @@ inline void DiagnoseOneInstruction(const nlohmann::json &doc,
                                      mask_for_width(ctx.opcode_width))
                                : 65535;
     if (!has_opcode)
-        add("The instruction has no \"opcode\" (the loader requires "
-            "one).",
-            "Set \"opcode\" to a free number from 0 to " +
-                std::to_string(max_opcode) +
-                "; the first free opcode is " +
-                std::to_string(FirstFreeOpcode(doc, ctx)) + ".");
+        add(T("The instruction has no \"opcode\" (the loader requires "
+              "one)."),
+            Tf("Set \"opcode\" to a free number from 0 to {}; the first "
+               "free opcode is {}.",
+               max_opcode, FirstFreeOpcode(doc, ctx)));
     else {
         if (meta.code_counts.count(opcode) &&
             meta.code_counts.at(opcode) > 1)
-            add("Opcode " + std::to_string(opcode) +
-                    " is used by more than one instruction.",
-                "Give this instruction a free opcode; the first free "
-                "opcode is " +
-                    std::to_string(FirstFreeOpcode(doc, ctx)) + ".");
+            add(Tf("Opcode {} is used by more than one instruction.",
+                   opcode),
+                Tf("Give this instruction a free opcode; the first free "
+                   "opcode is {}.",
+                   FirstFreeOpcode(doc, ctx)));
         if (ctx.opcode_width >= 1 && ctx.opcode_width <= 16 &&
             static_cast<word_t>(opcode) > mask_for_width(ctx.opcode_width))
-            add("Opcode " + std::to_string(opcode) +
-                    " does not fit in opcode_width " +
-                    std::to_string(ctx.opcode_width) + " bits (max " +
-                    word_to_dec_string(mask_for_width(ctx.opcode_width)) +
-                    ").",
-                "Set \"opcode\" to at most " +
-                    word_to_dec_string(mask_for_width(ctx.opcode_width)) +
-                    ", or widen \"opcode_width\".");
+            add(Tf("Opcode {} does not fit in opcode_width {} bits "
+                   "(max {}).",
+                   opcode, ctx.opcode_width,
+                   word_to_dec_string(mask_for_width(ctx.opcode_width))),
+                Tf("Set \"opcode\" to at most {}, or widen "
+                   "\"opcode_width\".",
+                   word_to_dec_string(mask_for_width(ctx.opcode_width))));
     }
 
     std::unordered_set<std::string> decoded;
     if (!inst.contains("encoding") || !inst["encoding"].is_array() ||
         inst["encoding"].empty()) {
-        add("The instruction has no \"encoding\" (it is missing or "
-            "empty).",
-            "Set \"encoding\" to an array whose first element is the "
-            "opcode literal, e.g. \"encoding\": [" +
-                std::to_string(opcode) + ", \"dest\", \"src\"].");
+        add(T("The instruction has no \"encoding\" (it is missing or "
+              "empty)."),
+            Tf("Set \"encoding\" to an array whose first element is the "
+               "opcode literal, e.g. \"encoding\": [{}, \"dest\", "
+               "\"src\"].",
+               opcode));
     } else {
         const auto &enc = inst["encoding"];
         int total_bits = 0;
@@ -1097,11 +1091,12 @@ inline void DiagnoseOneInstruction(const nlohmann::json &doc,
                 const std::string token = tok.get<std::string>();
                 const int code = EncodingTokenCode(token);
                 if (code == -10) {
-                    add("Encoding element \"" + token +
-                            "\" is not a known encoding element.",
-                        "Use one of: \"dest\", \"src\", \"addr_reg\", "
-                        "\"offset\", \"imm8\", \"imm16\", \"address\", "
-                        "\"imm\", or a number literal.");
+                    add(Tf("Encoding element \"{}\" is not a known "
+                           "encoding element.",
+                           token),
+                        T("Use one of: \"dest\", \"src\", \"addr_reg\", "
+                          "\"offset\", \"imm8\", \"imm16\", \"address\", "
+                          "\"imm\", or a number literal."));
                     continue;
                 }
                 // The loader maps "imm" to the same field as "imm8",
@@ -1132,52 +1127,52 @@ inline void DiagnoseOneInstruction(const nlohmann::json &doc,
                 if (i == 0) {
                     total_bits += ctx.opcode_width;
                     if (has_opcode && v != opcode)
-                        add("encoding[0] is " + std::to_string(v) +
-                                ", but the opcode is " +
-                                std::to_string(opcode) +
-                                "; the decoder uses encoding[0] as the "
-                                "opcode, so this instruction would never "
-                                "decode.",
-                            "Set \"encoding\": [" +
-                                std::to_string(opcode) +
-                                ", ...] so the first element equals "
-                                "\"opcode\". (The configurator keeps them "
-                                "in sync automatically.)");
+                        add(Tf("encoding[0] is {}, but the opcode is {}; "
+                               "the decoder uses encoding[0] as the "
+                               "opcode, so this instruction would never "
+                               "decode.",
+                               v, opcode),
+                            Tf("Set \"encoding\": [{}, ...] so the first "
+                               "element equals \"opcode\". (The "
+                               "configurator keeps them in sync "
+                               "automatically.)",
+                               opcode));
                 } else {
                     total_bits += 4;
                     if (v < 0 || v > 15)
-                        add("Encoding literal " + std::to_string(v) +
-                                " at position " +
-                                std::to_string(i) +
-                                " does not fit in its 4-bit field (0..15).",
-                            "Set the literal at position " +
-                                std::to_string(i) +
-                                " to a number from 0 to 15, or use a "
-                                "named operand (\"imm8\", \"imm16\", "
-                                "\"address\") instead.");
+                        add(Tf("Encoding literal {} at position {} does "
+                               "not fit in its 4-bit field (0..15).",
+                               v, i),
+                            Tf("Set the literal at position {} to a number "
+                               "from 0 to 15, or use a named operand "
+                               "(\"imm8\", \"imm16\", \"address\") "
+                               "instead.",
+                               i));
                 }
             } else {
-                add("Encoding element at position " + std::to_string(i) +
-                        " is not a string or a number.",
-                    "Use a named operand (\"dest\", \"src\", ...) or a "
-                    "number literal in \"encoding\".");
+                add(Tf("Encoding element at position {} is not a string or "
+                       "a number.",
+                       i),
+                    T("Use a named operand (\"dest\", \"src\", ...) or a "
+                      "number literal in \"encoding\"."));
                 total_bits += 4;
             }
         }
         if (total_bits > 128)
-            add("The encoding fetches " + std::to_string(total_bits) +
-                    " bits, but at most 128 bits may be fetched.",
-                "Shorten the \"encoding\" (remove operands or use "
-                "narrower fields) so it totals at most 128 bits.");
+            add(Tf("The encoding fetches {} bits, but at most 128 bits may "
+                   "be fetched.",
+                   total_bits),
+                T("Shorten the \"encoding\" (remove operands or use "
+                  "narrower fields) so it totals at most 128 bits."));
     }
 
     if (!inst.contains("microcode") || !inst["microcode"].is_array() ||
         inst["microcode"].empty()) {
-        add("The instruction has no microcode (it is missing or empty).",
-            "Add at least one micro-op to \"microcode\", e.g. "
-            "{ \"action\": \"alu\", \"op\": \"ADD\", \"a\": "
-            "\"@src\", \"out\": \"@dest\" } (arguments are flat keys on "
-            "the micro-op, not an \"args\" object).");
+        add(T("The instruction has no microcode (it is missing or empty)."),
+            T("Add at least one micro-op to \"microcode\", e.g. "
+              "{ \"action\": \"alu\", \"op\": \"ADD\", \"a\": "
+              "\"@src\", \"out\": \"@dest\" } (arguments are flat keys on "
+              "the micro-op, not an \"args\" object)."));
         return;
     }
     static const std::unordered_map<std::string,
@@ -1207,29 +1202,27 @@ inline void DiagnoseOneInstruction(const nlohmann::json &doc,
     int uop_index = 1;
     for (const auto &uop : inst["microcode"]) {
         if (!uop.is_object()) {
-            add("Micro-op " + std::to_string(uop_index) +
-                    " is not a JSON object.",
-                "Replace it with an object like { \"action\": \"alu\", "
-                "\"args\": { ... } }.");
+            add(Tf("Micro-op {} is not a JSON object.", uop_index),
+                T("Replace it with an object like { \"action\": \"alu\", "
+                  "\"args\": { ... } }."));
             ++uop_index;
             continue;
         }
         const std::string action = JsonString(uop, "action");
         if (action.empty()) {
-            add("Micro-op " + std::to_string(uop_index) +
-                    " has no \"action\".",
-                "Set \"action\" to one of: copy, alu, mem_read, "
-                "mem_write, port_read, port_write, coproc_read, "
-                "coproc_write, branch, halt.");
+            add(Tf("Micro-op {} has no \"action\".", uop_index),
+                T("Set \"action\" to one of: copy, alu, mem_read, "
+                  "mem_write, port_read, port_write, coproc_read, "
+                  "coproc_write, branch, halt."));
             ++uop_index;
             continue;
         }
         if (!kKnownActions.count(action)) {
-            add("Micro-op " + std::to_string(uop_index) +
-                    " has unknown action \"" + action + "\".",
-                "Set \"action\" to one of: copy, alu, mem_read, "
-                "mem_write, port_read, port_write, coproc_read, "
-                "coproc_write, branch, halt.");
+            add(Tf("Micro-op {} has unknown action \"{}\".", uop_index,
+                   action),
+                T("Set \"action\" to one of: copy, alu, mem_read, "
+                  "mem_write, port_read, port_write, coproc_read, "
+                  "coproc_write, branch, halt."));
             ++uop_index;
             continue;
         }
@@ -1247,11 +1240,11 @@ inline void DiagnoseOneInstruction(const nlohmann::json &doc,
         if (req_it != kRequiredArgs.end())
             for (const auto &key : req_it->second)
                 if (!has_arg(key))
-                    add("Micro-op " + std::to_string(uop_index) + " (" +
-                            action + ") is missing the required argument " +
-                            "\"" + key + "\".",
-                        "Add \"" + key + "\": " + ExampleForArg(key) +
-                            " to this micro-op.");
+                    add(Tf("Micro-op {} ({}) is missing the required "
+                           "argument \"{}\".",
+                           uop_index, action, key),
+                        Tf("Add \"{}\": {} to this micro-op.", key,
+                           ExampleForArg(key)));
         if (action == "alu" && has_arg("op")) {
             const std::string op_name = ScalarText(args["op"]);
             if (!ctx.alu_names.count(op_name)) {
@@ -1261,14 +1254,15 @@ inline void DiagnoseOneInstruction(const nlohmann::json &doc,
                         known += ", ";
                     known += n;
                 }
-                add("Micro-op " + std::to_string(uop_index) +
-                        " (alu) uses ALU operation \"" + op_name +
-                        "\", which is not defined in alu.operations.",
-                    "Set \"op\" to one of the defined ALU operations: " +
-                        (known.empty() ? std::string("(none defined)")
-                                       : known) +
-                        ", or add \"" + op_name +
-                        "\" to \"alu\": { \"operations\": [...] }.");
+                add(Tf("Micro-op {} (alu) uses ALU operation \"{}\", which "
+                       "is not defined in alu.operations.",
+                       uop_index, op_name),
+                    Tf("Set \"op\" to one of the defined ALU operations: "
+                       "{}, or add \"{}\" to \"alu\": { \"operations\": "
+                       "[...] }.",
+                       known.empty() ? std::string(T("(none defined)"))
+                                     : known,
+                       op_name));
             }
         }
         if (action == "branch" && args.contains("condition") &&
@@ -1279,13 +1273,13 @@ inline void DiagnoseOneInstruction(const nlohmann::json &doc,
                 cond = cond.substr(1);
             if (cond.empty() || (!ctx.flag_names.count(cond) &&
                                  !ctx.flag_types.count(cond)))
-                add("Micro-op " + std::to_string(uop_index) +
-                        " (branch) has condition \"" + raw +
-                        "\", which is not a defined flag name or type.",
-                    "Set \"condition\" to a flag name from "
-                    "alu.flags (e.g. \"Z\") or a flag type (e.g. "
-                    "\"zero\"), optionally prefixed with \"!\", e.g. "
-                    "\"!Z\".");
+                add(Tf("Micro-op {} (branch) has condition \"{}\", which is "
+                       "not a defined flag name or type.",
+                       uop_index, raw),
+                    T("Set \"condition\" to a flag name from "
+                      "alu.flags (e.g. \"Z\") or a flag type (e.g. "
+                      "\"zero\"), optionally prefixed with \"!\", e.g. "
+                      "\"!Z\"."));
         }
         for (auto it = args.begin(); it != args.end(); ++it) {
             const std::string key = it.key();
@@ -1323,8 +1317,8 @@ inline void CheckMemory(const nlohmann::json &doc, const Context &ctx,
         Seg seg;
         seg.name = s.is_object() ? JsonString(s, "name") : std::string();
         seg.loc = seg.name.empty()
-                      ? "segment #" + std::to_string(idx) + " (no name)"
-                      : "segment '" + seg.name + "'";
+                      ? Tf("segment #{} (no name)", idx)
+                      : Tf("segment '{}'", seg.name);
         // Segment issues navigate to this segment in the Memory tab's
         // list (sel_segment).
         auto sadd = [&](const std::string &l, const std::string &problem,
@@ -1337,31 +1331,31 @@ inline void CheckMemory(const nlohmann::json &doc, const Context &ctx,
             seg.ok = true;
         else
             sadd(seg.loc,
-                "Segment '" + seg.name +
-                    "' has a missing or unparsable \"start\" or \"end\".",
-                "Set \"start\" and \"end\" to addresses, e.g. "
-                "\"start\": 0, \"end\": 8191.");
+                Tf("Segment '{}' has a missing or unparsable \"start\" or "
+                   "\"end\".",
+                   seg.name),
+                T("Set \"start\" and \"end\" to addresses, e.g. "
+                  "\"start\": 0, \"end\": 8191."));
         if (seg.ok) {
             if (seg.start > seg.end)
                 sadd(seg.loc,
-                    "Segment '" + seg.name + "' starts at " +
-                        word_to_dec_string(seg.start) + " but ends at " +
-                        word_to_dec_string(seg.end) +
-                        " (start is after end).",
-                    "Set \"start\" to an address at or below \"end\", "
-                    "e.g. \"start\": 0, \"end\": " +
-                        word_to_dec_string(seg.end) + ".");
+                    Tf("Segment '{}' starts at {} but ends at {} (start is "
+                       "after end).",
+                       seg.name, word_to_dec_string(seg.start),
+                       word_to_dec_string(seg.end)),
+                    Tf("Set \"start\" to an address at or below \"end\", "
+                       "e.g. \"start\": 0, \"end\": {}.",
+                       word_to_dec_string(seg.end)));
             else if (ctx.memory_size_ok && seg.end >= ctx.memory_size)
                 sadd(seg.loc,
-                    "Segment '" + seg.name + "' ends at " +
-                        word_to_dec_string(seg.end) +
-                        ", but memory.size is only " +
-                        word_to_dec_string(ctx.memory_size) +
-                        " bytes (last valid address " +
-                        word_to_dec_string(ctx.memory_size - 1) + ").",
-                    "Set \"end\" to at most " +
-                        word_to_dec_string(ctx.memory_size - 1) +
-                        ", or increase \"memory.size\".");
+                    Tf("Segment '{}' ends at {}, but memory.size is only {} "
+                       "bytes (last valid address {}).",
+                       seg.name, word_to_dec_string(seg.end),
+                       word_to_dec_string(ctx.memory_size),
+                       word_to_dec_string(ctx.memory_size - 1)),
+                    Tf("Set \"end\" to at most {}, or increase "
+                       "\"memory.size\".",
+                       word_to_dec_string(ctx.memory_size - 1)));
         }
         segs.push_back(seg);
         ++idx;
@@ -1375,16 +1369,16 @@ inline void CheckMemory(const nlohmann::json &doc, const Context &ctx,
                 // An overlap belongs to both segments; navigate to the
                 // first one.
                 add(segs[i].loc + " / " + segs[j].loc,
-                    "Segments '" + segs[i].name + "' and '" +
-                        segs[j].name + "' overlap (" +
-                        word_to_dec_string(segs[i].start) + "-" +
-                        word_to_dec_string(segs[i].end) + " vs " +
-                        word_to_dec_string(segs[j].start) + "-" +
-                        word_to_dec_string(segs[j].end) + ").",
-                    "Move one of the segments so their ranges no longer "
-                    "overlap, e.g. set the second segment's \"start\" "
-                    "above " +
-                        word_to_dec_string(segs[i].end) + ".",
+                    Tf("Segments '{}' and '{}' overlap ({}-{} vs {}-{}).",
+                       segs[i].name, segs[j].name,
+                       word_to_dec_string(segs[i].start),
+                       word_to_dec_string(segs[i].end),
+                       word_to_dec_string(segs[j].start),
+                       word_to_dec_string(segs[j].end)),
+                    Tf("Move one of the segments so their ranges no longer "
+                       "overlap, e.g. set the second segment's \"start\" "
+                       "above {}.",
+                       word_to_dec_string(segs[i].end)),
                     static_cast<int>(i), segs[i].name);
         }
 }
@@ -1412,8 +1406,7 @@ inline void CheckPeripherals(const nlohmann::json &doc, const Context &ctx,
         const std::string name = p.is_object() ? JsonString(p, "name")
                                                : std::string();
         const std::string loc =
-            name.empty() ? "peripheral #" + std::to_string(idx) +
-                               " (no name)"
+            name.empty() ? Tf("peripheral #{} (no name)", idx)
                          : "'" + name + "'";
         // Peripheral issues (including ones about this peripheral's
         // registers) navigate to this peripheral in the Peripherals
@@ -1423,33 +1416,32 @@ inline void CheckPeripherals(const nlohmann::json &doc, const Context &ctx,
             add(l, problem, fix, idx, name);
         };
         if (!p.is_object()) {
-            padd(loc, "A peripheral is not a JSON object.",
-                "Replace it with an object like { \"name\": \"Serial\", "
-                "\"type\": \"text_display\", \"address_start\": 0, "
-                "\"address_end\": 255 }.");
+            padd(loc, T("A peripheral is not a JSON object."),
+                T("Replace it with an object like { \"name\": \"Serial\", "
+                  "\"type\": \"text_display\", \"address_start\": 0, "
+                  "\"address_end\": 255 }."));
             ++idx;
             continue;
         }
         if (!p.contains("name") || !p["name"].is_string())
-            padd(loc, "A peripheral has no \"name\".",
-                "Give the peripheral a \"name\", e.g. \"Serial\".");
+            padd(loc, T("A peripheral has no \"name\"."),
+                T("Give the peripheral a \"name\", e.g. \"Serial\"."));
         else if (name.empty())
-            padd(loc, "A peripheral has an empty \"name\".",
-                "Give the peripheral a non-empty \"name\", e.g. "
-                "\"Serial\".");
+            padd(loc, T("A peripheral has an empty \"name\"."),
+                T("Give the peripheral a non-empty \"name\", e.g. "
+                  "\"Serial\"."));
         else if (!seen_names.insert(name).second)
             padd(loc,
-                "Peripheral name '" + name + "' is used more than once.",
-                "Rename this peripheral to a name no other peripheral "
-                "uses.");
+                Tf("Peripheral name '{}' is used more than once.", name),
+                T("Rename this peripheral to a name no other peripheral "
+                  "uses."));
         const std::string type = JsonString(p, "type");
         if (type != "text_display" && type != "grid_display" &&
             type != "input" && type != "declarative")
             padd(loc,
-                "Peripheral '" + name + "' has unknown type \"" + type +
-                    "\".",
-                "Set \"type\" to one of: text_display, grid_display, "
-                "input, declarative.");
+                Tf("Peripheral '{}' has unknown type \"{}\".", name, type),
+                T("Set \"type\" to one of: text_display, grid_display, "
+                  "input, declarative."));
         if (type == "grid_display" && p.contains("parameters") &&
             p["parameters"].is_object() &&
             p["parameters"].contains("width")) {
@@ -1462,18 +1454,18 @@ inline void CheckPeripherals(const nlohmann::json &doc, const Context &ctx,
                 const int w = std::stoi(width_text);
                 if (w <= 0)
                     padd(loc,
-                        "Peripheral '" + name + "' has grid width " +
-                            std::to_string(w) +
-                            ", but width must be at least 1.",
-                        "Set \"parameters\": { \"width\": \"16\" } (or a "
-                        "number) with a value of at least 1.");
+                        Tf("Peripheral '{}' has grid width {}, but width "
+                           "must be at least 1.",
+                           name, w),
+                        T("Set \"parameters\": { \"width\": \"16\" } (or a "
+                          "number) with a value of at least 1."));
             } catch (...) {
                 padd(loc,
-                    "Peripheral '" + name +
-                        "' has a non-numeric grid \"width\" (\"" +
-                        width_text + "\").",
-                    "Set \"parameters\": { \"width\": \"16\" } to a whole "
-                    "number, e.g. \"16\".");
+                    Tf("Peripheral '{}' has a non-numeric grid \"width\" "
+                       "(\"{}\").",
+                       name, width_text),
+                    T("Set \"parameters\": { \"width\": \"16\" } to a whole "
+                      "number, e.g. \"16\"."));
             }
         }
         Range range;
@@ -1489,30 +1481,29 @@ inline void CheckPeripherals(const nlohmann::json &doc, const Context &ctx,
             range.ok = true;
             if (start > end)
                 padd(loc,
-                    "Peripheral '" + name + "' starts at " +
-                        word_to_dec_string(start) + " but ends at " +
-                        word_to_dec_string(end) +
-                        " (start is after end).",
-                    "Set \"address_start\" to an address at or below "
-                    "\"address_end\", e.g. \"address_start\": 0.");
+                    Tf("Peripheral '{}' starts at {} but ends at {} (start "
+                       "is after end).",
+                       name, word_to_dec_string(start),
+                       word_to_dec_string(end)),
+                    T("Set \"address_start\" to an address at or below "
+                      "\"address_end\", e.g. \"address_start\": 0."));
             else if (ctx.memory_size_ok && end >= ctx.memory_size)
                 padd(loc,
-                    "Peripheral '" + name + "' ends at " +
-                        word_to_dec_string(end) +
-                        ", but memory.size is only " +
-                        word_to_dec_string(ctx.memory_size) +
-                        " bytes (last valid address " +
-                        word_to_dec_string(ctx.memory_size - 1) + ").",
-                    "Set \"address_end\" to at most " +
-                        word_to_dec_string(ctx.memory_size - 1) +
-                        ", or increase \"memory.size\".");
+                    Tf("Peripheral '{}' ends at {}, but memory.size is only "
+                       "{} bytes (last valid address {}).",
+                       name, word_to_dec_string(end),
+                       word_to_dec_string(ctx.memory_size),
+                       word_to_dec_string(ctx.memory_size - 1)),
+                    Tf("Set \"address_end\" to at most {}, or increase "
+                       "\"memory.size\".",
+                       word_to_dec_string(ctx.memory_size - 1)));
         } else {
             padd(loc,
-                "Peripheral '" + name +
-                    "' has a missing or unparsable \"address_start\" or "
-                    "\"address_end\".",
-                "Set \"address_start\" and \"address_end\" to addresses, "
-                "e.g. \"address_start\": 0, \"address_end\": 255.");
+                Tf("Peripheral '{}' has a missing or unparsable "
+                   "\"address_start\" or \"address_end\".",
+                   name),
+                T("Set \"address_start\" and \"address_end\" to addresses, "
+                  "e.g. \"address_start\": 0, \"address_end\": 255."));
         }
         if (p.contains("registers") && p["registers"].is_array()) {
             const word_t region =
@@ -1521,66 +1512,66 @@ inline void CheckPeripherals(const nlohmann::json &doc, const Context &ctx,
             for (const auto &r : p["registers"]) {
                 const std::string rname =
                     r.is_object() ? JsonString(r, "name") : std::string();
-                const std::string rloc =
-                    loc + " register '" +
-                    (rname.empty() ? std::string("?") : rname) + "'";
+                const std::string rloc = Tf(
+                    "{} register '{}'", loc,
+                    rname.empty() ? std::string("?") : rname);
                 if (!r.is_object())
                     continue;
                 if (!rname.empty() && !seen_reg_names.insert(rname).second)
                     padd(rloc,
-                        "Peripheral register '" + rname +
-                            "' is defined more than once in peripheral '" +
-                            name + "'.",
-                        "Rename this register to a name no other register "
-                        "of this peripheral uses.");
+                        Tf("Peripheral register '{}' is defined more than "
+                           "once in peripheral '{}'.",
+                           rname, name),
+                        T("Rename this register to a name no other register "
+                          "of this peripheral uses."));
                 if (!JsonHasInt(r, "offset"))
                     padd(rloc,
-                        "Peripheral register '" + rname +
-                            "' has no numeric \"offset\".",
-                        "Set \"offset\" to a whole number, e.g. "
-                        "\"offset\": 0.");
+                        Tf("Peripheral register '{}' has no numeric "
+                           "\"offset\".",
+                           rname),
+                        T("Set \"offset\" to a whole number, e.g. "
+                          "\"offset\": 0."));
                 else if (JsonInt(r, "offset", 0) < 0)
                     padd(rloc,
-                        "Peripheral register '" + rname +
-                            "' has a negative \"offset\".",
-                        "Set \"offset\" to a number from 0.");
+                        Tf("Peripheral register '{}' has a negative "
+                           "\"offset\".",
+                           rname),
+                        T("Set \"offset\" to a number from 0."));
                 // The loader defaults a missing size_bytes to 1.
                 const int size = JsonInt(r, "size_bytes", 1);
                 if (r.contains("size_bytes") && !JsonHasInt(r, "size_bytes"))
                     padd(rloc,
-                        "Peripheral register '" + rname +
-                            "' has a non-numeric \"size_bytes\".",
-                        "Set \"size_bytes\" to a whole number from 1 to "
-                        "16, e.g. \"size_bytes\": 1.");
+                        Tf("Peripheral register '{}' has a non-numeric "
+                           "\"size_bytes\".",
+                           rname),
+                        T("Set \"size_bytes\" to a whole number from 1 to "
+                          "16, e.g. \"size_bytes\": 1."));
                 else if (size < 1 || size > 16)
                     padd(rloc,
-                        "Peripheral register '" + rname + "' has "
-                        "size_bytes " +
-                            std::to_string(size) +
-                            ", but it must be from 1 to 16.",
-                        "Set \"size_bytes\" to a number from 1 to 16, "
-                        "e.g. \"size_bytes\": 1.");
+                        Tf("Peripheral register '{}' has size_bytes {}, but "
+                           "it must be from 1 to 16.",
+                           rname, size),
+                        T("Set \"size_bytes\" to a number from 1 to 16, "
+                          "e.g. \"size_bytes\": 1."));
                 if (range.ok && JsonHasInt(r, "offset") &&
                     JsonInt(r, "offset", 0) >= 0 && size >= 1 &&
                     static_cast<word_t>(JsonInt(r, "offset", 0) + size) >
                         region)
                     padd(rloc,
-                        "Peripheral register '" + rname +
-                            "' (offset " +
-                            std::to_string(JsonInt(r, "offset", 0)) +
-                            ", size_bytes " + std::to_string(size) +
-                            ") reaches past the end of peripheral '" +
-                            name + "' (" +
-                            word_to_dec_string(region) + " bytes).",
-                        "Set \"offset\" and \"size_bytes\" so offset + "
-                        "size_bytes is at most " +
-                            word_to_dec_string(region) + ".");
+                        Tf("Peripheral register '{}' (offset {}, size_bytes "
+                           "{}) reaches past the end of peripheral '{}' "
+                           "({} bytes).",
+                           rname, JsonInt(r, "offset", 0), size, name,
+                           word_to_dec_string(region)),
+                        Tf("Set \"offset\" and \"size_bytes\" so offset + "
+                           "size_bytes is at most {}.",
+                           word_to_dec_string(region)));
                 const std::string access = JsonString(r, "access", "rw");
                 if (access != "r" && access != "w" && access != "rw")
                     padd(rloc,
-                        "Peripheral register '" + rname +
-                            "' has access \"" + access + "\".",
-                        "Set \"access\" to \"r\", \"w\" or \"rw\".");
+                        Tf("Peripheral register '{}' has access \"{}\".",
+                           rname, access),
+                        T("Set \"access\" to \"r\", \"w\" or \"rw\"."));
             }
         }
         ranges.push_back(range);
@@ -1604,14 +1595,14 @@ inline void CheckPeripherals(const nlohmann::json &doc, const Context &ctx,
                 // An overlap belongs to both peripherals; navigate to
                 // the first one.
                 add(ranges[i].loc + " / " + ranges[j].loc,
-                    "Peripherals '" + ranges[i].name + "' and '" +
-                        ranges[j].name + "' overlap (" +
-                        word_to_dec_string(ranges[i].start) + "-" +
-                        word_to_dec_string(ranges[i].end) + " vs " +
-                        word_to_dec_string(ranges[j].start) + "-" +
-                        word_to_dec_string(ranges[j].end) + ").",
-                    "Move one of the peripherals so their address "
-                    "ranges no longer overlap.",
+                    Tf("Peripherals '{}' and '{}' overlap ({}-{} vs {}-{}).",
+                       ranges[i].name, ranges[j].name,
+                       word_to_dec_string(ranges[i].start),
+                       word_to_dec_string(ranges[i].end),
+                       word_to_dec_string(ranges[j].start),
+                       word_to_dec_string(ranges[j].end)),
+                    T("Move one of the peripherals so their address "
+                      "ranges no longer overlap."),
                     static_cast<int>(i), ranges[i].name);
         }
 }
@@ -1625,10 +1616,10 @@ inline std::vector<Issue> Diagnose(const nlohmann::json &doc) {
     if (!doc.is_object()) {
         out.push_back(
             {"System",
-             "The configuration document is not a JSON object.",
-             "Load a JSON object with \"name\", \"data_bus\", "
-             "\"address_bus\", \"memory\", \"registers\", \"alu\" and "
-             "\"instruction_set\" (see CONFIGURATION.md).",
+             T("The configuration document is not a JSON object."),
+             T("Load a JSON object with \"name\", \"data_bus\", "
+               "\"address_bus\", \"memory\", \"registers\", \"alu\" and "
+               "\"instruction_set\" (see CONFIGURATION.md)."),
              "System", -1, ""});
         return out;
     }
@@ -1639,18 +1630,18 @@ inline std::vector<Issue> Diagnose(const nlohmann::json &doc) {
     if (!doc.contains("instruction_set") ||
         !doc["instruction_set"].is_object()) {
         out.push_back({"Instructions",
-                       "The \"instruction_set\" object is missing.",
-                       "Add \"instruction_set\": { \"opcode_width\": 8, "
-                       "\"instructions\": [...] }.",
+                       T("The \"instruction_set\" object is missing."),
+                       T("Add \"instruction_set\": { \"opcode_width\": 8, "
+                         "\"instructions\": [...] }."),
                        "Instructions", -1, ""});
     } else if (!doc["instruction_set"].contains("instructions") ||
                !doc["instruction_set"]["instructions"].is_array()) {
         out.push_back({"Instructions",
-                       "\"instruction_set.instructions\" is missing or "
-                       "not an array.",
-                       "Set \"instructions\" to an array of instruction "
-                       "objects, e.g. [{ \"name\": \"ADD\", \"opcode\": "
-                       "0, \"encoding\": [0], \"microcode\": [...] }].",
+                       T("\"instruction_set.instructions\" is missing or "
+                         "not an array."),
+                       T("Set \"instructions\" to an array of instruction "
+                         "objects, e.g. [{ \"name\": \"ADD\", \"opcode\": "
+                         "0, \"encoding\": [0], \"microcode\": [...] }]."),
                        "Instructions", -1, ""});
     } else {
         const Detail::InstMeta meta = Detail::ComputeInstMeta(doc);

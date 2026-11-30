@@ -15,7 +15,7 @@ inline std::vector<Step> SimulatorSteps() {
          {"Za dvě minuty projdeme okna simulátoru. Simulátor vykonává program na procesoru, "
           "který je popsaný konfigurací (JSON), a ukazuje každou mikrooperaci.\n\n"
           "Prohlídku můžete kdykoli přeskočit (Esc). Znovu ji spustíte tlačítkem „Prohlídka“ "
-          "v okně Control Tower. Šipka doprava = další krok.",
+          "v okně Řízení. Šipka doprava = další krok.",
           "We will walk through the simulator's windows in about two minutes. The simulator "
           "runs a program on a processor described by a configuration (JSON) and shows every "
           "micro-operation.\n\n"
@@ -24,7 +24,7 @@ inline std::vector<Step> SimulatorSteps() {
          Action::None},
         {"Live Assembler", nullptr,
          {"1. Napište program", "1. Write a program"},
-         {"Sem patří program v assembleru. „Assemble & Load Program“ ho přeloží na strojový kód "
+         {"Sem patří program v assembleru. „Přeložit a načíst program“ ho přeloží na strojový kód "
           "a nahraje do paměti. Které instrukce existují, určuje konfigurace procesoru, ne "
           "simulátor.\n\n"
           "Tlačítko níže vloží krátký program a rovnou ho nahraje, ať máte co sledovat.",
@@ -35,10 +35,10 @@ inline std::vector<Step> SimulatorSteps() {
          Action::LoadSample},
         {"Control Tower", nullptr,
          {"2. Ovládání běhu", "2. Controlling execution"},
-         {"RUN spustí program, PAUSE ho zastaví. STEP INST provede jednu instrukci, STEP UOP jednu "
-          "mikrooperaci. STEP BACK vrací čas o krok zpět, posuvník Timeline skočí na libovolný "
-          "okamžik, RESET začne od začátku.\n\n"
-          "Zkuste teď několikrát kliknout na STEP UOP a sledujte ostatní okna. Pod tím je volba "
+         {"SPUSTIT spustí program, POZASTAVIT ho zastaví. KROK INSTR. provede jednu instrukci, KROK "
+          "MIKROOP. jednu mikrooperaci. KROK ZPĚT vrací čas o krok zpět, posuvník Časová osa skočí "
+          "na libovolný okamžik, OBNOVIT začne od začátku.\n\n"
+          "Zkuste teď několikrát kliknout na KROK MIKROOP. a sledujte ostatní okna. Pod tím je volba "
           "režimu (po instrukcích / po mikrooperacích), rychlost a statistiky (počet cyklů, CPI, "
           "čtení a zápisy do paměti).",
           "RUN starts the program, PAUSE stops it. STEP INST executes one instruction, STEP UOP "
@@ -53,7 +53,7 @@ inline std::vector<Step> SimulatorSteps() {
          {"Blokové schéma celého systému: řadič, registry, ALU, paměť a periferie. Barevné "
           "sběrnice ukazují, kudy právě putují adresy, data a instrukce. Aktivní cesta se "
           "rozsvítí a pomalu doznívá, takže je vidět i to, co se stalo před chvílí.\n\n"
-          "Posun: tažení pravým tlačítkem myši, přiblížení: kolečko, tlačítko Fit vše vycentruje. Legenda "
+          "Posun: tažení pravým tlačítkem myši, přiblížení: kolečko, tlačítko Vše celé schéma vycentruje. Legenda "
           "vysvětluje barvy.",
           "Block diagram of the whole system: control unit, registers, ALU, memory and "
           "peripherals. The coloured buses show where addresses, data and instructions travel "
@@ -73,7 +73,7 @@ inline std::vector<Step> SimulatorSteps() {
          Action::None},
         {"Register File", nullptr,
          {"5. Registry", "5. Registers"},
-         {"Hodnoty všech registrů, včetně podregistrů (např. horní a dolní polovina). Volbou „Show Register Bits“ v Control Toweru zobrazíte "
+         {"Hodnoty všech registrů, včetně podregistrů (např. horní a dolní polovina). Volbou „Zobrazit bity registrů“ v okně Řízení zobrazíte "
           "jednotlivé bity a můžete je klikáním přepínat.",
           "Values of all registers, including sub-registers (for example the upper and lower "
           "half). Enable \"Show Register "
@@ -88,8 +88,8 @@ inline std::vector<Step> SimulatorSteps() {
          Action::None},
         {"Memory Explorer", nullptr,
          {"7. Paměť", "7. Memory"},
-         {"Obsah paměti po bajtech; zeleně je bajt, na který ukazuje PC. Pole „Watchpoint address“ "
-          "s volbou Read/Write zastaví běh, jakmile program na danou adresu čte nebo zapisuje.",
+         {"Obsah paměti po bajtech; zeleně je bajt, na který ukazuje PC. Pole „Adresa sledování“ "
+          "s volbou Čtení/Zápis zastaví běh, jakmile program na danou adresu čte nebo zapisuje.",
           "Memory contents byte by byte; the byte the PC points to is green. The "
           "\"Watchpoint address\" field with the Read/Write options stops execution as soon as "
           "the program reads or writes that address."},
@@ -113,7 +113,7 @@ inline std::vector<Step> SimulatorSteps() {
         {nullptr, nullptr,
          {"Hotovo", "That's it"},
          {"Dál můžete ladit vlastní programy, nebo si navrhnout vlastní procesor: tlačítko "
-          "„Edit in Configurator“ v Control Toweru otevře konfigurátor (v prohlížeči je odkaz "
+          "„Upravit v konfigurátoru“ v okně Řízení otevře konfigurátor (v prohlížeči je odkaz "
           "na startovní stránce). Tuto prohlídku najdete pod tlačítkem „Prohlídka“.",
           "Go on and debug your own programs, or design your own processor: the \"Edit in "
           "Configurator\" button in the Control Tower opens the configurator (in the browser "
@@ -138,33 +138,33 @@ inline std::vector<Step> ConfiguratorSteps() {
         {"#presets", nullptr,
          {"1. Začněte hotovým procesorem", "1. Start from a ready-made CPU"},
          {"Předvolby (tiny4, 8bit, 16bit…) jsou hotové procesory. Nejjednodušší cesta je jeden "
-          "otevřít a upravovat. „New“ vytvoří prázdnou šablonu, „Open“ načte soubor.",
+          "otevřít a upravovat. „Nový“ vytvoří prázdnou šablonu, „Otevřít“ načte soubor.",
           "The presets (tiny4, 8bit, 16bit…) are ready-made processors. The easiest way is to "
           "open one and modify it. \"New\" creates a blank template, \"Open\" loads a file."},
          Action::None},
         {"#topbar", nullptr,
          {"2. Soubor, zpět a ověření", "2. File, undo and validation"},
-         {"Save uloží JSON (v prohlížeči ho stáhne). Undo a Redo (Ctrl+Z, Ctrl+Y) vrací změny. "
+         {"Uložit uloží JSON (v prohlížeči ho stáhne). Zpět a Znovu (Ctrl+Z, Ctrl+Y) vrací změny. "
           "Zelený nebo červený řádek hlásí, jestli je konfigurace platná.",
           "Save writes the JSON (in the browser it downloads it). Undo and Redo (Ctrl+Z, Ctrl+Y) "
           "revert changes. The green or red line reports whether the configuration is valid."},
          Action::None},
         {"#launch", nullptr,
          {"3. Vyzkoušejte procesor", "3. Try your processor"},
-         {"„Launch Simulator“ uloží konfiguraci a otevře simulátor s vaším procesorem. Rychlý "
+         {"„Spustit simulátor“ uloží konfiguraci a otevře simulátor s vaším procesorem. Rychlý "
           "cyklus úprava, spuštění, pozorování je hlavní způsob práce.",
           "\"Launch Simulator\" saves the configuration and opens the simulator with your "
           "processor. The quick loop edit, launch, observe is the main way of working."},
          Action::None},
         {"#tabbar", "System",
-         {"4. Záložka System", "4. System tab"},
+         {"4. Záložka Systém", "4. System tab"},
          {"Základ procesoru: názvy a šířky sběrnic (data, adresa, instrukce) a obecné parametry "
           "architektury.",
           "The basics of the processor: names and widths of the buses (data, address, "
           "instruction) and general architecture parameters."},
          Action::None},
         {"#tabbody", "Registers",
-         {"5. Registers", "5. Registers"},
+         {"5. Registry", "5. Registers"},
          {"Obecné registry, řídicí registry (PC, SP, FLAGS…) a podregistry. U každého nastavíte "
           "šířku, počáteční hodnotu a roli. Bitové rozložení podregistrů je vidět v grafu.",
           "General-purpose and control registers (PC, SP, FLAGS…) and sub-registers. For each "
@@ -172,7 +172,7 @@ inline std::vector<Step> ConfiguratorSteps() {
           "is drawn as a chart."},
          Action::None},
         {"#tabbody", "Memory",
-         {"6. Memory", "6. Memory"},
+         {"6. Paměť", "6. Memory"},
          {"Velikost paměti, architektura (společná, nebo Harvardská), pořadí bajtů a segmenty "
           "s oprávněními čtení, zápisu a spuštění (R/W/X). Zápis do ROM tak simulátor zachytí "
           "jako chybu.",
@@ -188,7 +188,7 @@ inline std::vector<Step> ConfiguratorSteps() {
           "single expression (for example a + b) or a short program in the mini-language."},
          Action::None},
         {"#tabbody", "Instructions",
-         {"8. Instructions", "8. Instructions"},
+         {"8. Instrukce", "8. Instructions"},
          {"Srdce návrhu. Každá instrukce má kódování (opcode a pole operandů), latenci a mikrokód "
           "ze základních kroků: copy, čtení a zápis paměti, ALU, skok. Pod instrukcí vidíte "
           "její podobu v assembleru.",
@@ -197,14 +197,14 @@ inline std::vector<Step> ConfiguratorSteps() {
           "ALU, branch. Below the instruction you see its assembly form."},
          Action::None},
         {"#tabbody", "Problems",
-         {"9. Problems", "9. Problems"},
+         {"9. Problémy", "9. Problems"},
          {"Kontrola konfigurace. Seznam chyb a varování s návrhem opravy; kliknutím na položku "
           "skočíte přesně na místo, které je potřeba opravit.",
           "Configuration check. A list of errors and warnings with a suggested fix; clicking an "
           "item jumps to the exact place that needs fixing."},
          Action::None},
         {"#tabbody", "Peripherals",
-         {"10. Peripherals", "10. Peripherals"},
+         {"10. Periferie", "10. Peripherals"},
          {"Zařízení namapovaná do paměti: displej, klávesnice a další. Určíte typ, adresu "
           "a registry zařízení; program je pak ovládá čtením a zápisem na tyto adresy.",
           "Memory-mapped devices: display, keyboard and others. You set the type, the address "
@@ -213,7 +213,7 @@ inline std::vector<Step> ConfiguratorSteps() {
          Action::None},
         {"#tabbody", "JSON",
          {"11. JSON", "11. JSON"},
-         {"Celá konfigurace jako text. Můžete ji upravit ručně a „Apply JSON“ ji použije, nebo "
+         {"Celá konfigurace jako text. Můžete ji upravit ručně a „Použít JSON“ ji použije, nebo "
           "zkopírovat a sdílet.",
           "The whole configuration as text. Edit it by hand and \"Apply JSON\" uses it, or copy "
           "it to share."},
