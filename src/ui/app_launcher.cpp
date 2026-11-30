@@ -9,6 +9,10 @@
 #include <filesystem>
 #include <fstream>
 #include <sstream>
+#ifndef _WIN32
+#include <csignal>
+#include <unistd.h>
+#endif
 
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
@@ -74,6 +78,117 @@ static bool FindSiblingExe(const char *argv0, const std::string &exe_name,
     return false;
 }
 
+// ---- single instance ----------------------------------------------------
+
+#ifndef __EMSCRIPTEN__
+static long OwnPid() {
+#ifdef _WIN32
+    return static_cast<long>(GetCurrentProcessId());
+#else
+    return static_cast<long>(getpid());
+#endif
+}
+
+// File name of the executable running as `pid`, empty when there is no such
+// process (or it cannot be inspected).
+static std::string ProcessImageName(long pid) {
+#ifdef _WIN32
+    HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, static_cast<DWORD>(pid));
+    if (!process)
+        return "";
+    char buf[MAX_PATH];
+    DWORD size = MAX_PATH;
+    std::string name;
+    if (QueryFullProcessImageNameA(process, 0, buf, &size))
+        name = std::filesystem::path(std::string(buf, size)).filename().string();
+    CloseHandle(process);
+    return name;
+#else
+    std::error_code ec;
+    std::string path =
+        std::filesystem::read_symlink("/proc/" + std::to_string(pid) + "/exe", ec).string();
+    if (ec)
+        return "";
+    const std::string deleted = " (deleted)"; // binary rebuilt while running
+    if (path.size() > deleted.size() &&
+        path.compare(path.size() - deleted.size(), deleted.size(), deleted) == 0)
+        path.erase(path.size() - deleted.size());
+    return std::filesystem::path(path).filename().string();
+#endif
+}
+
+static std::string ExeFileName(const std::string &exe_name) {
+#ifdef _WIN32
+    return exe_name + ".exe";
+#else
+    return exe_name;
+#endif
+}
+
+static std::filesystem::path PidFile(const std::string &exe_name, const std::filesystem::path &dir) {
+    return dir / (exe_name + ".pid");
+}
+#endif
+
+std::filesystem::path InstanceDir() {
+    const char *home = std::getenv("HOME");
+    if (!home)
+        home = std::getenv("USERPROFILE");
+    return std::filesystem::path(home ? home : ".") / ".config" / "cpu_sandbox";
+}
+
+#ifndef __EMSCRIPTEN__
+static std::filesystem::path g_registered_pid_file;
+
+static void RemoveOwnPidFile() {
+    std::ifstream in(g_registered_pid_file);
+    long pid = 0;
+    if (in >> pid && pid == OwnPid()) {
+        in.close();
+        std::error_code ec;
+        std::filesystem::remove(g_registered_pid_file, ec);
+    }
+}
+#endif
+
+void RegisterInstance(const std::string &exe_name) {
+#ifdef __EMSCRIPTEN__
+    (void)exe_name;
+#else
+    const std::filesystem::path dir = InstanceDir();
+    std::error_code ec;
+    std::filesystem::create_directories(dir, ec);
+    g_registered_pid_file = PidFile(exe_name, dir);
+    std::ofstream(g_registered_pid_file, std::ios::trunc) << OwnPid() << '\n';
+    std::atexit(RemoveOwnPidFile);
+#endif
+}
+
+bool TerminatePrevious(const std::string &exe_name, const std::filesystem::path &dir) {
+#ifdef __EMSCRIPTEN__
+    (void)exe_name;
+    (void)dir;
+    return false;
+#else
+    std::ifstream in(PidFile(exe_name, dir));
+    long pid = 0;
+    if (!(in >> pid) || pid <= 0 || pid == OwnPid())
+        return false;
+    if (ProcessImageName(pid) != ExeFileName(exe_name))
+        return false; // stale file: that pid now belongs to something else
+#ifdef _WIN32
+    HANDLE process = OpenProcess(PROCESS_TERMINATE, FALSE, static_cast<DWORD>(pid));
+    if (!process)
+        return false;
+    const bool ended = TerminateProcess(process, 0) != 0;
+    CloseHandle(process);
+    return ended;
+#else
+    return kill(static_cast<pid_t>(pid), SIGTERM) == 0;
+#endif
+#endif
+}
+
 // Launch `<sibling-dir>/<exe_name> "<config_path>"` detached.
 // Returns false (with `message` explaining why) when the sibling binary
 // cannot be found or the shell fails to start it.
@@ -108,6 +223,7 @@ bool LaunchSiblingApp(const char *argv0, const std::string &exe_name,
                   exe_name + ".";
         return false;
     }
+    const bool replaced = TerminatePrevious(exe_name, InstanceDir());
     std::error_code ec;
     std::filesystem::path abs_config =
         std::filesystem::absolute(config_path, ec);
@@ -129,7 +245,8 @@ bool LaunchSiblingApp(const char *argv0, const std::string &exe_name,
     }
     CloseHandle(pi.hThread);
     CloseHandle(pi.hProcess);
-    message = "Launched " + exe_name + " with " + abs_config.string() + ".";
+    message = "Launched " + exe_name + " with " + abs_config.string() + "." +
+              (replaced ? " The previous window was closed." : "");
     return true;
 #else
     const std::string command = ShellQuote(exe.string()) + " " +
@@ -141,7 +258,8 @@ bool LaunchSiblingApp(const char *argv0, const std::string &exe_name,
                   std::to_string(rc) + ").";
         return false;
     }
-    message = "Launched " + exe_name + " with " + abs_config.string() + ".";
+    message = "Launched " + exe_name + " with " + abs_config.string() + "." +
+              (replaced ? " The previous window was closed." : "");
     return true;
 #endif
 }

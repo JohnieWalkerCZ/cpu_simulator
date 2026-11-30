@@ -6,6 +6,7 @@
 #include "ui/ui_cpu.hpp"
 #include "ui/ui_memory.hpp"
 #include "ui/ui_peripherals.hpp"
+#include "ui/app_launcher.hpp"
 #include "ui/font_czech.hpp"
 #include "ui/tour_steps.hpp"
 #include "ui/ui_stack_frame_explorer.hpp"
@@ -77,6 +78,11 @@ int main(int argc, char **argv) {
                      "layout is invalid.\n";
         return 1;
     }
+#ifdef __EMSCRIPTEN__
+    WebPlatform::NameThisWindow("cpu_sim");
+#else
+    AppLauncher::RegisterInstance("cpu_sim");
+#endif
     CPU cpu(cfg);
     PeripheralsState p_state;
     InitializePeripherals(cpu, p_state);
