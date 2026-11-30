@@ -1134,8 +1134,7 @@ inline void DrawAluTab(ConfiguratorState &st) {
             st.sel_flag = static_cast<int>(i);
     }
     if (ImGui::SmallButton("+ Add flag")) {
-        alu["flags"].push_back(
-            {{"name", "F"}, {"bit", 0}, {"type", "zero"}});
+        alu["flags"].push_back(ExampleItems::NewFlag(doc));
         st.sel_flag = static_cast<int>(alu["flags"].size()) - 1;
         st.ClearTextBufs();
         st.MarkDirty();

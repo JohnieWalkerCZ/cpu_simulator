@@ -119,6 +119,28 @@ int main() {
         assert(node.is_object() && node.contains("type"));
     }
 
+    // "+ Add flag": first free bit and a free name.
+    {
+        json doc = json::object();
+        json f = NewFlag(doc); // no alu section at all
+        assert(f["bit"] == 0 && f["name"] == "F");
+        doc["alu"] = {{"flags", json::array({{{"name", "Z"}, {"bit", 0}},
+                                             {{"name", "C"}, {"bit", 1}},
+                                             {{"name", "P"}, {"bit", 3}}})},
+                      {"operations", json::array()}};
+        f = NewFlag(doc); // bit 2 is the first gap
+        assert(f["bit"] == 2 && f["name"] == "F");
+        doc["alu"]["flags"].push_back(f);
+        f = NewFlag(doc); // next gap is 4; F is taken
+        assert(f["bit"] == 4 && f["name"] == "F2");
+        doc["alu"]["flags"].push_back(f);
+        f = NewFlag(doc);
+        assert(f["bit"] == 5 && f["name"] == "F3");
+        // The shipped 8bit.json uses bits 0-3, so the next flag gets bit 4.
+        json cfg = Load("../configs/8bit.json");
+        assert(NewFlag(cfg)["bit"] == 4);
+    }
+
     std::cout << "All example items tests passed!" << std::endl;
     return 0;
 }

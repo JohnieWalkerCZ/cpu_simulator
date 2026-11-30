@@ -15,6 +15,7 @@
 //     refer to from hook expressions.
 
 #include <nlohmann/json.hpp>
+#include <set>
 #include <string>
 
 namespace ExampleItems {
@@ -71,6 +72,30 @@ inline nlohmann::json ExampleHook() {
                {{{"type", "assign"},
                  {"target", "RESULT"},
                  {"expr", "OP_A / OP_B"}}})}}});
+}
+
+// A fresh ALU flag for "+ Add flag": the lowest bit no existing flag uses
+// (when the flags register is full the diagnostics report the width problem)
+// and a name that is not taken yet (F, F2, F3, ...).
+inline nlohmann::json NewFlag(const nlohmann::json &doc) {
+    std::set<int> used_bits;
+    std::set<std::string> used_names;
+    if (doc.contains("alu") && doc["alu"].is_object() && doc["alu"].contains("flags") &&
+        doc["alu"]["flags"].is_array())
+        for (const auto &f : doc["alu"]["flags"]) {
+            if (!f.is_object())
+                continue;
+            if (f.contains("bit") && f["bit"].is_number_integer())
+                used_bits.insert(f["bit"].get<int>());
+            used_names.insert(f.value("name", ""));
+        }
+    int bit = 0;
+    while (used_bits.count(bit))
+        ++bit;
+    std::string name = "F";
+    for (int n = 2; used_names.count(name); ++n)
+        name = "F" + std::to_string(n);
+    return {{"name", name}, {"bit", bit}, {"type", "zero"}};
 }
 
 } // namespace ExampleItems
