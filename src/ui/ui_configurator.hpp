@@ -1154,9 +1154,12 @@ inline void DrawAluTab(ConfiguratorState &st) {
         EditJsonString(st, "Type", flag, "type", base + "/type");
         EditJsonString(st, "Expression (optional)", flag, "expression",
                        base + "/expression", true);
-        HelpMarker("An expression over result, a, b or width that sets "
-                   "this flag, e.g. result == 0; empty means the loader "
-                   "decides.");
+        HelpMarker("Optional one-line expression that sets this flag. It may "
+                   "use a, b, c (the ALU inputs), res (the result) and "
+                   "max_val (the all-ones mask of the operand width), e.g. "
+                   "(res & 1) == 0. Only ALU operations that list this "
+                   "flag in their flag_rules update it. Empty means the "
+                   "operation's rule (result_zero, carry_add, ...) decides.");
         if (ImGui::Button("Remove this flag")) {
             AskDelete(st, ConfiguratorState::DeleteKind::Flag,
                       flag.value("name", "?"), st.sel_flag);

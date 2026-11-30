@@ -174,6 +174,31 @@ int main() {
             assert(threw);
         }
 
+        // 6. Custom flags defined by an expression (docs/configurator-guide.md)
+        {
+            Config cfg4 = cfg;
+            cfg4.alu_flags.push_back({"P", 4, "parity", "(res & 1) == 0"});
+            cfg4.alu_flags.push_back({"G", 5, "greater", "res > a"});
+            cfg4.alu_flags.push_back({"H", 6, "half", "((a & 15) + (b & 15)) > 15"});
+            for (auto &op : cfg4.alu_ops)
+                if (op.name == "ADD")
+                    for (const char *flag : {"P", "G", "H"})
+                        op.flag_rules[flag] = "x"; // the flag's expression wins
+            assert(cfg4.validate());
+            ALU alu4(cfg4);
+            auto sum = alu4.execute("ADD", 9, 8, 0, 8); // 17: odd, > a, carries out of the low nibble
+            assert(sum.value == 17);
+            assert(((sum.flags_register >> 4) & 1) == 0); // P: 17 is odd
+            assert(((sum.flags_register >> 5) & 1) == 1); // G: 17 > 9
+            assert(((sum.flags_register >> 6) & 1) == 1); // H: 9 + 8 > 15
+            auto even = alu4.execute("ADD", 1, 1, 0, 8); // 2: even
+            assert(((even.flags_register >> 4) & 1) == 1);
+            // An expression with an unknown name is rejected by validate().
+            Config bad = cfg4;
+            bad.alu_flags[0].expression = "foo & 1";
+            assert(!bad.validate());
+        }
+
         std::cout << "ALU operations and masking tests passed successfully!\n";
         return 0;
     } catch (const std::exception &e) {
