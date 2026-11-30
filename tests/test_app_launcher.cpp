@@ -61,6 +61,17 @@ int main() {
     CHECK(AppLauncher::TerminatePrevious("sleep", dir));
     CHECK(ExitedSoon(victim));
 
+    // Unsaved-changes flag: only reported for a live, matching process.
+    pid_t other = StartSleep();
+    std::ofstream(dir / "sleep.pid") << other << "\ndirty\n";
+    CHECK(AppLauncher::PreviousHasUnsavedChanges("sleep", dir));
+    std::ofstream(dir / "sleep.pid") << other << '\n';
+    CHECK(!AppLauncher::PreviousHasUnsavedChanges("sleep", dir));
+    std::ofstream(dir / "other_name.pid") << other << "\ndirty\n";
+    CHECK(!AppLauncher::PreviousHasUnsavedChanges("other_name", dir));
+    kill(other, SIGTERM);
+    CHECK(ExitedSoon(other));
+
     // Our own pid is never ended.
     std::ofstream(dir / "self.pid") << getpid() << '\n';
     CHECK(!AppLauncher::TerminatePrevious("self", dir));

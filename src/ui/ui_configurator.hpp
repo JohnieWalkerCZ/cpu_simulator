@@ -3508,6 +3508,7 @@ inline void DrawTopBar(ConfiguratorState &st) {
     ImGui::SameLine();
     {
         std::string path_value = st.path;
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 18.0f);
         if (InputTextBuf(st, "##path", "path", path_value))
             st.path = path_value;
     }

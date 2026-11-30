@@ -14,7 +14,9 @@ namespace AppLauncher {
 
 // Launch `<sibling-dir>/<exe_name> "<config_path>"` detached.
 // Returns false (with `message` explaining why) when the sibling binary
-// cannot be found or the process fails to start.
+// cannot be found or the process fails to start. If the instance it would
+// replace has unsaved changes, the first call only warns (returns false) and
+// the same call repeated confirms and replaces it.
 bool LaunchSiblingApp(const char *argv0, const std::string &exe_name,
                       const std::string &config_path, std::string &message);
 
@@ -27,5 +29,10 @@ std::filesystem::path InstanceDir();
 void RegisterInstance(const std::string &exe_name);
 // Ends the instance recorded for `exe_name` in `dir`; true if one was ended.
 bool TerminatePrevious(const std::string &exe_name, const std::filesystem::path &dir);
+// The configurator reports unsaved changes through its pid file, so a launcher
+// can warn before replacing it. True when the recorded instance of `exe_name`
+// is running and has unsaved changes.
+void SetUnsavedChanges(bool dirty);
+bool PreviousHasUnsavedChanges(const std::string &exe_name, const std::filesystem::path &dir);
 
 } // namespace AppLauncher
