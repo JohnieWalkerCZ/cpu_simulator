@@ -1,7 +1,8 @@
 #pragma once
 // Latin-Extended fallback font so Czech text (diacritics, „quotes“) renders:
 // ImGui's built-in font only has Basic Latin. Merged behind the default font
-// by Fonts::AddCzechFallback(), so ASCII text keeps its current look.
+// by Fonts::AddCzechFallback(). The base is ImGui's scalable default font, not
+// the 13 px bitmap one: that one blurs at any UI scale other than 1.0.
 //
 // Roboto Medium (Christian Robertson / Google), Apache License 2.0,
 // from imgui/misc/fonts/Roboto-Medium.ttf.
@@ -6791,7 +6792,7 @@ inline constexpr unsigned char kRobotoMedium[] = {
 // Call right after ImGui::CreateContext().
 inline void AddCzechFallback() {
     ImGuiIO &io = ImGui::GetIO();
-    io.Fonts->AddFontDefault();
+    io.Fonts->AddFontDefaultVector();
     ImFontConfig config;
     config.MergeMode = true;
     config.FontDataOwnedByAtlas = false; // static data
