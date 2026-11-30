@@ -13,6 +13,7 @@
 // validation status) plus tabs for System, Registers, Memory, ALU,
 // Instructions, Problems, Peripherals and a raw JSON view.
 
+#include "ui_tour.hpp"
 #include "app_launcher.hpp"
 #include "app_settings.hpp"
 #include "config_diagnostics.hpp"
@@ -3551,9 +3552,12 @@ inline void DrawTopBar(ConfiguratorState &st) {
     if (ImGui::Button("New")) {
         RequestNewTemplate(st);
     }
+    ImGui::SameLine();
+    Tour::DrawReplayButton();
 
     RenderRecentFiles(st);
 
+    const float presets_y0 = ImGui::GetCursorScreenPos().y;
     ImGui::Text("Presets:");
     ImGui::SameLine();
     static const char *presets[] = {"tiny4.json", "8bit.json",
@@ -3566,6 +3570,11 @@ inline void DrawTopBar(ConfiguratorState &st) {
         ImGui::SameLine();
     }
     ImGui::NewLine();
+    {
+        const ImGuiWindow *w = ImGui::GetCurrentWindow();
+        Tour::AnchorRect("#presets", ImVec2(w->Pos.x, presets_y0),
+                         ImVec2(w->Pos.x + w->Size.x, ImGui::GetCursorScreenPos().y));
+    }
 
     if (st.valid && st.problem_count == 0)
         ImGui::TextColored(ImVec4(0.3f, 0.9f, 0.3f, 1.0f), "%s",
@@ -3606,6 +3615,7 @@ inline void DrawTopBar(ConfiguratorState &st) {
                                           st.path, st.launch_message);
         }
     }
+    Tour::Anchor("#launch");
     if (!st.launch_message.empty()) {
         ImGui::SameLine();
         ImGui::TextWrapped("%s", st.launch_message.c_str());
@@ -3644,9 +3654,22 @@ inline void UI_Configurator(ConfiguratorState &st) {
         st.RefreshValidation();
     ImGui::Begin("CPU Configurator");
     ConfiguratorDetail::HandleKeyboardShortcuts(st);
+    const float topbar_y0 = ImGui::GetCursorScreenPos().y;
     ConfiguratorDetail::DrawTopBar(st);
     ImGui::Separator();
+    {
+        const ImGuiWindow *w = ImGui::GetCurrentWindow();
+        Tour::AnchorRect("#topbar", ImVec2(w->Pos.x, topbar_y0),
+                         ImVec2(w->Pos.x + w->Size.x, ImGui::GetCursorScreenPos().y));
+    }
     if (ImGui::BeginTabBar("ConfiguratorTabs")) {
+        {
+            const ImGuiWindow *w = ImGui::GetCurrentWindow();
+            const ImRect bar = ImGui::GetCurrentTabBar()->BarRect;
+            Tour::AnchorRect("#tabbar", bar.Min, bar.Max);
+            Tour::AnchorRect("#tabbody", ImVec2(bar.Min.x, bar.Max.y),
+                             ImVec2(w->Pos.x + w->Size.x, w->Pos.y + w->Size.y));
+        }
         // A clicked problem selects its tab; the flag is consumed
         // (cleared) once that tab is open. The click takes effect on
         // the next frame, since the target tab's BeginTabItem already

@@ -1,6 +1,8 @@
 #include "imgui_impl_opengl3.h"
 #include "imgui_impl_sdl2.h"
 #include "imgui_internal.h" // DockBuilder for the first-run layout
+#include "ui/font_czech.hpp"
+#include "ui/tour_steps.hpp"
 #include "ui/ui_common.hpp"
 #include "ui/ui_configurator.hpp"
 #include "ui/web_platform.hpp"
@@ -74,6 +76,7 @@ int main(int argc, char **argv) {
 
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
+    Fonts::AddCzechFallback();
     ImGuiIO &io = ImGui::GetIO();
     io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
     io.FontGlobalScale = static_cast<float>(state.settings.ui_scale);
@@ -86,6 +89,8 @@ int main(int argc, char **argv) {
 
     ApplyTheme(state.theme);
     bool done = false;
+    Tour::Init("cfg1", Tour::ConfiguratorSteps(),
+               [&state](const char *tab) { state.goto_tab = tab; });
 
     std::function<void()> frame = [&]() {
 #ifdef __EMSCRIPTEN__
@@ -116,6 +121,7 @@ int main(int argc, char **argv) {
             need_default_layout = false;
         }
         UI_Configurator(state);
+        Tour::Draw();
         if (state.quit_confirmed)
             done = true;
 

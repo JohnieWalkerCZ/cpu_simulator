@@ -69,6 +69,23 @@ inline std::string StartupConfigPath(const std::string &fallback) {
     return "/configs/" + name + ".json";
 }
 
+// Browser storage shared by both pages (same origin), for the guided tour.
+inline std::string StorageGet(const char *key) {
+    return RunScript((std::string("localStorage.getItem('") + key + "') || ''").c_str());
+}
+
+inline void StorageSet(const char *key, const std::string &value) {
+    EM_ASM({ try { localStorage.setItem(UTF8ToString($0), UTF8ToString($1)); } catch (e) {} },
+           key, value.c_str());
+}
+
+// True when the page URL carries ?tour=1 (start page "show the tour" links).
+inline bool TourRequestedByUrl() {
+    return RunScript("new URLSearchParams(location.search).get('tour') || ''") == "1";
+}
+
+inline std::string BrowserLanguage() { return RunScript("navigator.language || ''"); }
+
 // Keep the SDL window (and canvas) the size of the browser window.
 inline void FollowBrowserWindowSize(SDL_Window *window) {
     const int width = EM_ASM_INT({ return window.innerWidth; });

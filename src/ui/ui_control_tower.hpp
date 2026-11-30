@@ -1,6 +1,7 @@
 #pragma once
 #include "app_launcher.hpp"
 #include "ui_common.hpp"
+#include "ui_tour.hpp"
 #include <cstdint>
 #include <exception>
 
@@ -188,6 +189,8 @@ inline void UI_ControlTower(CPU &cpu, GUIState &state,
     }
     if (config_path.empty())
         ImGui::EndDisabled();
+    ImGui::SameLine();
+    Tour::DrawReplayButton();
     if (!configurator_launch_message.empty()) {
         ImGui::SameLine();
         ImGui::TextWrapped("%s", configurator_launch_message.c_str());

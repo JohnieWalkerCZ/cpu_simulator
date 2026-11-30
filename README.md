@@ -177,6 +177,8 @@ python3 -m http.server 8000 --directory build-web
 
 Open `http://localhost:8000/` for a start page linking both apps. The
 shipped `configs/` are built into each page; `?config=16bit` picks one.
+A guided tour (Czech/English, switchable in the bubble) starts on the first visit;
+skipping is remembered, and `?tour=1` or the **Tour** button replays it.
 **Launch Simulator** in the configurator and **Edit in Configurator** in the
 simulator hand the current CPU to the other page (through the browser's
 localStorage, `?config=@shared`), in a new tab or, when pop-ups are blocked,
