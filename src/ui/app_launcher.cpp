@@ -3,6 +3,7 @@
 // LatencyMode::STRICT) stays local to this file.
 #include "app_launcher.hpp"
 
+#include "i18n.hpp"
 #include "web_platform.hpp"
 
 #include <cstdlib>
@@ -248,14 +249,14 @@ bool LaunchSiblingApp(const char *argv0, const std::string &exe_name,
     (void)argv0;
     std::ifstream file(config_path);
     if (!file) {
-        message = "Cannot read " + config_path + ".";
+        message = Tf("Cannot read {}.", config_path);
         return false;
     }
     std::ostringstream json;
     json << file.rdbuf();
     WebPlatform::OpenOtherPage(exe_name, json.str(),
                                std::filesystem::path(config_path).filename().string());
-    message = "Opened " + exe_name + " with " + config_path + ".";
+    message = Tf("Opened {} with {}.", exe_name, config_path);
     return true;
 #endif
     std::filesystem::path exe;
@@ -265,10 +266,9 @@ bool LaunchSiblingApp(const char *argv0, const std::string &exe_name,
     const std::string &file_name = exe_name;
 #endif
     if (!FindSiblingExe(argv0, file_name, exe)) {
-        message = "Cannot find " + exe_name +
-                  " next to this executable. Build it first: cmake --build "
-                  "build --target " +
-                  exe_name + ".";
+        message = Tf("Cannot find {} next to this executable. Build it first: cmake --build "
+                     "build --target {}.",
+                     exe_name, exe_name);
         return false;
     }
     // Warn once before throwing away unsaved work; the same call again confirms.
@@ -278,9 +278,9 @@ bool LaunchSiblingApp(const char *argv0, const std::string &exe_name,
         warned_for.clear(); // a later dirty window must warn again
     if (unsaved && warned_for != exe_name) {
         warned_for = exe_name;
-        message = "The open " + exe_name +
-                  " has unsaved changes that would be lost. Save them there first, "
-                  "or click again to replace it anyway.";
+        message = Tf("The open {} has unsaved changes that would be lost. Save them there "
+                     "first, or click again to replace it anyway.",
+                     exe_name);
         return false;
     }
     warned_for.clear();
@@ -300,14 +300,16 @@ bool LaunchSiblingApp(const char *argv0, const std::string &exe_name,
     if (!CreateProcessA(nullptr, cmdline.data(), nullptr, nullptr, FALSE,
                         CREATE_NO_WINDOW | DETACHED_PROCESS, nullptr, nullptr,
                         &si, &pi)) {
-        message = "Failed to launch " + exe_name + " (error " +
-                  std::to_string(GetLastError()) + ").";
+        message = Tf("Failed to launch {} (error {}).", exe_name,
+                     static_cast<unsigned long>(GetLastError()));
         return false;
     }
     CloseHandle(pi.hThread);
     CloseHandle(pi.hProcess);
-    message = "Launched " + exe_name + " with " + abs_config.string() + "." +
-              (replaced ? " The previous window was closed." : "");
+    message = replaced
+                  ? Tf("Launched {} with {}. The previous window was closed.", exe_name,
+                       abs_config.string())
+                  : Tf("Launched {} with {}.", exe_name, abs_config.string());
     return true;
 #else
     const std::string command = ShellQuote(exe.string()) + " " +
@@ -315,12 +317,13 @@ bool LaunchSiblingApp(const char *argv0, const std::string &exe_name,
                                 " >/dev/null 2>&1 &";
     const int rc = std::system(command.c_str());
     if (rc != 0) {
-        message = "Failed to launch " + exe_name + " (shell returned " +
-                  std::to_string(rc) + ").";
+        message = Tf("Failed to launch {} (shell returned {}).", exe_name, rc);
         return false;
     }
-    message = "Launched " + exe_name + " with " + abs_config.string() + "." +
-              (replaced ? " The previous window was closed." : "");
+    message = replaced
+                  ? Tf("Launched {} with {}. The previous window was closed.", exe_name,
+                       abs_config.string())
+                  : Tf("Launched {} with {}.", exe_name, abs_config.string());
     return true;
 #endif
 }

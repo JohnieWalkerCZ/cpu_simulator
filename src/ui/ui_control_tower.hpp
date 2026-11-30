@@ -100,12 +100,12 @@ inline void UI_ControlTower(CPU &cpu, GUIState &state,
 
     if (!state.cpu_error_message.empty()) {
         ImGui::Separator();
-        ImGui::TextColored(ImVec4(1.0f, 0.2f, 0.2f, 1.0f), T("HARDWARE FAULT:"));
+        ImGui::TextColored(ImVec4(1.0f, 0.2f, 0.2f, 1.0f), "%s", T("HARDWARE FAULT:"));
         ImGui::TextWrapped("%s", state.cpu_error_message.c_str());
     }
 
     ImGui::Separator();
-    ImGui::Text(T("Execution mode:"));
+    ImGui::Text("%s", T("Execution mode:"));
     if (ImGui::RadioButton(T("Instruction-by-Instruction"), !state.run_by_uop)) {
         state.run_by_uop = false;
     }
@@ -115,8 +115,8 @@ inline void UI_ControlTower(CPU &cpu, GUIState &state,
     }
 
     ImGui::Separator();
-    const char *speed_unit = state.run_by_uop ? "%.1f Hz (Clock Cycles)"
-                                              : "%.1f IPS (Instructions/s)";
+    const char *speed_unit = state.run_by_uop ? T("%.1f Hz (Clock Cycles)")
+                                              : T("%.1f IPS (Instructions/s)");
     float speed = state.clock_speed.load();
     if (ImGui::SliderFloat(T("Speed"), &speed, 0.5f, 100.0f, speed_unit))
         state.clock_speed = speed;
@@ -135,17 +135,17 @@ inline void UI_ControlTower(CPU &cpu, GUIState &state,
     else if (exec_state == ExecutionState::DONE)
         state_str = "DONE";
 
-    ImGui::Text(T("Pipeline State: "));
+    ImGui::Text("%s", T("Pipeline State: "));
     ImGui::SameLine();
     ImGui::TextColored(ImVec4(0.4f, 0.7f, 1.0f, 1.0f), "%s", state_str);
 
     if (cpu.is_halted()) {
-        ImGui::TextColored(ImVec4(1, 0, 0, 1), T("CPU STATUS: HALTED"));
+        ImGui::TextColored(ImVec4(1, 0, 0, 1), "%s", T("CPU STATUS: HALTED"));
     }
     if (state.last_watchpoint_hit != ~static_cast<word_t>(0)) {
         ImGui::TextColored(
             ImVec4(1, 0.7f, 0.2f, 1), T("WATCHPOINT: %s at %s"),
-            state.last_watchpoint_write ? "WRITE" : "READ",
+            state.last_watchpoint_write ? T("WRITE") : T("READ"),
             FormatHexValue(state.last_watchpoint_hit,
                            cpu.get_config().addr_width)
                 .c_str());
@@ -179,7 +179,7 @@ inline void UI_ControlTower(CPU &cpu, GUIState &state,
     }
 
     ImGui::Separator();
-    ImGui::Text(T("Configuration:"));
+    ImGui::Text("%s", T("Configuration:"));
     static std::string configurator_launch_message;
     if (config_path.empty())
         ImGui::BeginDisabled();
@@ -196,18 +196,18 @@ inline void UI_ControlTower(CPU &cpu, GUIState &state,
         ImGui::TextWrapped("%s", configurator_launch_message.c_str());
     }
     ImGui::TextWrapped(T("Loaded config: %s"),
-                       config_path.empty() ? "(none)" : config_path.c_str());
+                       config_path.empty() ? T("(none)") : config_path.c_str());
 
     ImGui::Separator();
-    ImGui::Text(T("Register Visualization Options:"));
+    ImGui::Text("%s", T("Register Visualization Options:"));
     ImGui::Checkbox(T("Show Register Bits (Interactive)"),
                     &state.show_register_bits);
     ImGui::Checkbox(T("Show Nesting Hierarchy"), &state.show_subreg_hierarchy);
 
     ImGui::Separator();
-    ImGui::Text(T("Appearance Setup:"));
-    const char *themes[] = {"Modern Dark", "Retro Amber", "Green Phosphor",
-                            "Flat Classic Windows"};
+    ImGui::Text("%s", T("Appearance Setup:"));
+    const char *themes[] = {T("Modern Dark"), T("Retro Amber"),
+                            T("Green Phosphor"), T("Flat Classic Windows")};
     int current_theme_idx = static_cast<int>(state.active_theme);
     if (ImGui::Combo(T("GUI Theme"), &current_theme_idx, themes,
                      IM_ARRAYSIZE(themes))) {

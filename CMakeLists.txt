@@ -202,7 +202,7 @@ set_tests_properties(test_cpu_integration PROPERTIES WORKING_DIRECTORY "${TEST_W
 add_executable(test_instruction_preview
     tests/test_instruction_preview.cpp
 )
-target_link_libraries(test_instruction_preview PRIVATE cpu_core)
+target_link_libraries(test_instruction_preview PRIVATE cpu_core imgui SDL2::SDL2)
 add_test(NAME test_instruction_preview COMMAND test_instruction_preview)
 set_tests_properties(test_instruction_preview PROPERTIES WORKING_DIRECTORY "${TEST_WORKING_DIR}")
 
@@ -210,7 +210,7 @@ set_tests_properties(test_instruction_preview PROPERTIES WORKING_DIRECTORY "${TE
 add_executable(test_config_diagnostics
     tests/test_config_diagnostics.cpp
 )
-target_link_libraries(test_config_diagnostics PRIVATE cpu_core)
+target_link_libraries(test_config_diagnostics PRIVATE cpu_core imgui SDL2::SDL2)
 add_test(NAME test_config_diagnostics COMMAND test_config_diagnostics)
 set_tests_properties(test_config_diagnostics PROPERTIES WORKING_DIRECTORY "${TEST_WORKING_DIR}")
 
@@ -218,21 +218,21 @@ set_tests_properties(test_config_diagnostics PROPERTIES WORKING_DIRECTORY "${TES
 add_executable(test_microop_editor
     tests/test_microop_editor.cpp
 )
-target_link_libraries(test_microop_editor PRIVATE cpu_core)
+target_link_libraries(test_microop_editor PRIVATE cpu_core imgui SDL2::SDL2)
 add_test(NAME test_microop_editor COMMAND test_microop_editor)
 set_tests_properties(test_microop_editor PROPERTIES WORKING_DIRECTORY "${TEST_WORKING_DIR}")
 
 add_executable(test_register_layout
     tests/test_register_layout.cpp
 )
-target_link_libraries(test_register_layout PRIVATE cpu_core)
+target_link_libraries(test_register_layout PRIVATE cpu_core imgui SDL2::SDL2)
 add_test(NAME test_register_layout COMMAND test_register_layout)
 set_tests_properties(test_register_layout PROPERTIES WORKING_DIRECTORY "${TEST_WORKING_DIR}")
 
 add_executable(test_hook_editor
     tests/test_hook_editor.cpp
 )
-target_link_libraries(test_hook_editor PRIVATE cpu_core)
+target_link_libraries(test_hook_editor PRIVATE cpu_core imgui SDL2::SDL2)
 add_test(NAME test_hook_editor COMMAND test_hook_editor)
 set_tests_properties(test_hook_editor PROPERTIES WORKING_DIRECTORY "${TEST_WORKING_DIR}")
 
@@ -260,7 +260,7 @@ add_executable(test_app_launcher
     tests/test_app_launcher.cpp
     src/ui/app_launcher.cpp
 )
-target_link_libraries(test_app_launcher PRIVATE cpu_core SDL2::SDL2)
+target_link_libraries(test_app_launcher PRIVATE cpu_core imgui SDL2::SDL2)
 add_test(NAME test_app_launcher COMMAND test_app_launcher)
 
 add_executable(test_i18n
@@ -272,7 +272,7 @@ add_test(NAME test_i18n COMMAND test_i18n)
 add_executable(test_duplicate
     tests/test_duplicate.cpp
 )
-target_link_libraries(test_duplicate PRIVATE cpu_core)
+target_link_libraries(test_duplicate PRIVATE cpu_core imgui SDL2::SDL2)
 add_test(NAME test_duplicate COMMAND test_duplicate)
 set_tests_properties(test_duplicate PROPERTIES WORKING_DIRECTORY "${TEST_WORKING_DIR}")
 

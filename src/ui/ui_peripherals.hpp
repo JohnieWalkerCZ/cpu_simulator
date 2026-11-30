@@ -61,14 +61,14 @@ inline void UI_Peripherals(CPU &cpu, const Config &config,
                 ImGui::TextDisabled(
                     T("Mapped to %s"),
                     FormatHexValue(def.address_start, config.addr_width).c_str());
-                ImGui::Text(T("Press a key to send to CPU:"));
+                ImGui::Text("%s", T("Press a key to send to CPU:"));
                 if (ImGui::Button(" A "))
                     p_state.key_states[def.name] = 'A';
                 ImGui::SameLine();
                 if (ImGui::Button(" B "))
                     p_state.key_states[def.name] = 'B';
                 ImGui::SameLine();
-                if (ImGui::Button(T(" ENT ")))
+                if (ImGui::Button(" ENT "))
                     p_state.key_states[def.name] = '\n';
                 ImGui::TextColored(ImVec4(1, 1, 0, 1), T("Buffer: %c"),
                                    (char)p_state.key_states[def.name]);
@@ -90,7 +90,7 @@ inline void UI_Peripherals(CPU &cpu, const Config &config,
 
                 if (active_dp) {
                     if (!def.registers.empty()) {
-                        ImGui::Text(T("Memory-Mapped Registers:"));
+                        ImGui::Text("%s", T("Memory-Mapped Registers:"));
                         if (ImGui::BeginTable((def.name + "_regs").c_str(), 2,
                                               ImGuiTableFlags_Borders |
                                                   ImGuiTableFlags_RowBg)) {
@@ -124,7 +124,7 @@ inline void UI_Peripherals(CPU &cpu, const Config &config,
                     const auto &ivars = active_dp->get_internal_vars();
                     if (!ivars.empty()) {
                         ImGui::Spacing();
-                        ImGui::Text(T("Internal Hardware State (Hidden):"));
+                        ImGui::Text("%s", T("Internal Hardware State (Hidden):"));
                         if (ImGui::BeginTable((def.name + "_ivars").c_str(), 2,
                                               ImGuiTableFlags_Borders |
                                                   ImGuiTableFlags_RowBg)) {

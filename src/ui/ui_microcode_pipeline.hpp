@@ -11,14 +11,14 @@ inline void UI_MicrocodePipeline(CPU &cpu) {
     auto &reg_defs = reg_file.get_defs();
 
     if (state == ExecutionState::FETCH) {
-        ImGui::TextDisabled(T("State: FETCH NEXT..."));
+        ImGui::TextDisabled("%s", T("State: FETCH NEXT..."));
     } else if (state == ExecutionState::DECODE) {
-        ImGui::Text(T("Status: Decoding Instruction..."));
+        ImGui::Text("%s", T("Status: Decoding Instruction..."));
         ImGui::TextColored(ImVec4(0.4f, 0.7f, 1.0f, 1.0f), T("Raw Bits: 0x%s"),
                            word_to_hex_string(current_inst.raw_bits, 128)
                                .c_str());
         ImGui::Separator();
-        ImGui::TextDisabled(T("Identifying opcode and operands..."));
+        ImGui::TextDisabled("%s", T("Identifying opcode and operands..."));
     } else {
         const Instruction *inst_def = nullptr;
         for (const auto &ins : cpu.get_config().instructions) {
@@ -39,21 +39,21 @@ inline void UI_MicrocodePipeline(CPU &cpu) {
                     .c_str());
             ImGui::Separator();
 
-            std::string mode_str = "DYNAMIC (MICRO-OP)";
+            std::string mode_str = T("DYNAMIC (MICRO-OP)");
             ImVec4 mode_color = ImVec4(0.4f, 1.0f, 0.4f, 1.0f);
 
             if (inst_def->latency_mode == LatencyMode::STRICT) {
-                mode_str = "STRICT (FIXED)";
+                mode_str = T("STRICT (FIXED)");
                 mode_color = ImVec4(1.0f, 0.4f, 0.4f, 1.0f);
             } else if (inst_def->latency_mode == LatencyMode::BOTTLENECK) {
-                mode_str = "BOTTLENECK (MAX)";
+                mode_str = T("BOTTLENECK (MAX)");
                 mode_color = ImVec4(1.0f, 0.8f, 0.2f, 1.0f);
             } else if (inst_def->latency_mode == LatencyMode::ADDITIVE) {
-                mode_str = "ADDITIVE (OVERHEAD)";
+                mode_str = T("ADDITIVE (OVERHEAD)");
                 mode_color = ImVec4(0.4f, 0.7f, 1.0f, 1.0f);
             }
 
-            ImGui::Text(T("Latency Mode: "));
+            ImGui::Text("%s", T("Latency Mode: "));
             ImGui::SameLine();
             ImGui::TextColored(mode_color, "%s", mode_str.c_str());
 
@@ -62,7 +62,7 @@ inline void UI_MicrocodePipeline(CPU &cpu) {
                 int tgt_cyc = inst_def->execution_latency;
 
                 if (inst_def->latency_mode == LatencyMode::ADDITIVE) {
-                    ImGui::Text(T("Execution Stall Progress: "));
+                    ImGui::Text("%s", T("Execution Stall Progress: "));
                     ImGui::SameLine();
                     ImGui::TextColored(ImVec4(0.8f, 0.8f, 0.8f, 1.0f),
                                        T("%d Added Cycle(s) Pending"), tgt_cyc);
@@ -74,17 +74,16 @@ inline void UI_MicrocodePipeline(CPU &cpu) {
                     if (progress > 1.0f)
                         progress = 1.0f;
 
-                    char progress_label[32];
-                    snprintf(progress_label, sizeof(progress_label),
-                             "%d / %d Cycles", curr_cyc, tgt_cyc);
+                    const std::string progress_label =
+                        Tf("{} / {} Cycles", curr_cyc, tgt_cyc);
 
-                    ImGui::Text(T("Execution Phase: "));
+                    ImGui::Text("%s", T("Execution Phase: "));
                     ImGui::SameLine();
                     ImGui::ProgressBar(progress, ImVec2(-1.0f, 0.0f),
-                                       progress_label);
+                                       progress_label.c_str());
                 }
             } else {
-                ImGui::TextDisabled(T("Execution Target: Dynamic duration"));
+                ImGui::TextDisabled("%s", T("Execution Target: Dynamic duration"));
             }
             ImGui::Separator();
 

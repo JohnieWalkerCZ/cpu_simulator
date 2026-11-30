@@ -179,6 +179,12 @@ Open `http://localhost:8000/` for a start page linking both apps. The
 shipped `configs/` are built into each page; `?config=16bit` picks one.
 A guided tour (Czech/English, switchable in the bubble) starts on the first visit;
 skipping is remembered, and `?tour=1` or the **Tour** button replays it.
+
+The whole UI is available in English and Czech: pick the language in the **Language** box
+(Control Tower / configurator top bar); the first start follows the browser or system
+locale. Translations live in `src/ui/i18n/cs_*.hpp` (`T("English text")` in the code);
+`tests/test_i18n.cpp` checks that they keep placeholders and ImGui IDs. Window layouts saved
+before the language support (an old `imgui.ini`) are rebuilt once.
 **Launch Simulator** in the configurator and **Edit in Configurator** in the
 simulator hand the current CPU to the other page (through the browser's
 localStorage, `?config=@shared`), in a new tab or, when pop-ups are blocked,

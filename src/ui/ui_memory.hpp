@@ -20,9 +20,9 @@ inline void UI_MemoryView(CPU &cpu, GUIState &gui) {
                 toggle(gui.read_watchpoints);
             if (gui.watchpoint_on_write)
                 toggle(gui.write_watchpoints);
-            gui.watchpoint_status = "Watchpoint updated.";
+            gui.watchpoint_status = T("Watchpoint updated.");
         } catch (const std::exception &) {
-            gui.watchpoint_status = "Invalid address.";
+            gui.watchpoint_status = T("Invalid address.");
         }
     }
     if (!gui.watchpoint_status.empty())
@@ -72,7 +72,7 @@ inline void UI_ProgramView(CPU &cpu, GUIState &gui) {
     ImGui::Begin(I18n::Win("Program Execution"));
 
     if (cpu.get_code().empty()) {
-        ImGui::TextDisabled(T("No program currently loaded."));
+        ImGui::TextDisabled("%s", T("No program currently loaded."));
         ImGui::End();
         return;
     }
@@ -138,7 +138,7 @@ inline void UI_ProgramView(CPU &cpu, GUIState &gui) {
         std::string asm_line;
 
         if (!dec.is_valid) {
-            asm_line = "??? (Data)";
+            asm_line = T("??? (Data)");
             units = 1;
         } else {
             asm_line = dec.name;
@@ -202,7 +202,7 @@ inline void UI_ProgramView(CPU &cpu, GUIState &gui) {
                 gui.breakpoints.insert(curr_addr);
         }
         if (ImGui::IsItemHovered())
-            ImGui::SetTooltip(T("Toggle Breakpoint"));
+            ImGui::SetTooltip("%s", T("Toggle Breakpoint"));
         ImGui::PopID();
         ImGui::SameLine();
 
@@ -231,8 +231,8 @@ inline void UI_FlashROMView(CPU &cpu, GUIState &gui) {
 
     auto &mem = cpu.get_memory();
     if (!mem.is_harvard()) {
-        ImGui::TextWrapped(T("Von Neumann Architecture is Active."));
-        ImGui::TextDisabled(T("Instruction Memory is unified with Data RAM. "
+        ImGui::TextWrapped("%s", T("Von Neumann Architecture is Active."));
+        ImGui::TextDisabled("%s", T("Instruction Memory is unified with Data RAM. "
                             "Check the 'Memory Explorer' window."));
         ImGui::End();
         return;

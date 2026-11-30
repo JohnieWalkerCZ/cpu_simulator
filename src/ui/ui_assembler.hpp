@@ -12,7 +12,7 @@ inline void UI_Assembler(CPU &cpu, GUIState &gui, PeripheralsState &p_state) {
         ImGui::TableNextRow();
         ImGui::TableSetColumnIndex(0);
 
-        ImGui::TextDisabled(T("Write custom ISA assembly here:"));
+        ImGui::TextDisabled("%s", T("Write custom ISA assembly here:"));
         ImGui::InputTextMultiline(
             "##source", gui.asm_source, sizeof(gui.asm_source),
             ImVec2(-1.0f, ImGui::GetTextLineHeight() * 40),
@@ -30,12 +30,11 @@ inline void UI_Assembler(CPU &cpu, GUIState &gui, PeripheralsState &p_state) {
                 gui.stack_frames = StackFrameState();
                 ResetPeripheralsState(cpu.get_config(), p_state);
 
-                gui.asm_status = "Success! Compiled " +
-                                 std::to_string(machine_code.size()) +
-                                 " memory units.";
+                gui.asm_status = Tf("Success! Compiled {} memory units.",
+                                   machine_code.size());
                 gui.asm_error = false;
             } catch (const std::exception &e) {
-                gui.asm_status = std::string("Error: ") + e.what();
+                gui.asm_status = Tf("Error: {}", e.what());
                 gui.asm_error = true;
             }
         }
@@ -48,14 +47,14 @@ inline void UI_Assembler(CPU &cpu, GUIState &gui, PeripheralsState &p_state) {
         }
 
         ImGui::TableSetColumnIndex(1);
-        ImGui::Text(T("Architecture Reference Guide"));
+        ImGui::Text("%s", T("Architecture Reference Guide"));
         ImGui::Separator();
 
-        ImGui::TextDisabled(T("Assembler Directives:"));
-        ImGui::BulletText(T(".equ NAME, VALUE   - define a named constant"));
-        ImGui::BulletText(T(".db v1, v2, ...    - emit raw bytes"));
-        ImGui::BulletText(T(".dw v1, v2, ...    - emit 16-bit words"));
-        ImGui::BulletText(T(".ascii \"text\"      - emit ASCII bytes (no "
+        ImGui::TextDisabled("%s", T("Assembler Directives:"));
+        ImGui::BulletText("%s", T(".equ NAME, VALUE   - define a named constant"));
+        ImGui::BulletText("%s", T(".db v1, v2, ...    - emit raw bytes"));
+        ImGui::BulletText("%s", T(".dw v1, v2, ...    - emit 16-bit words"));
+        ImGui::BulletText("%s", T(".ascii \"text\"      - emit ASCII bytes (no "
                           "terminator)"));
         ImGui::Separator();
 
