@@ -241,7 +241,18 @@ inline void Draw() {
 
     // Dim everything except the target (drawing only: input still reaches the
     // app, so the user can try the thing being explained).
-    ImDrawList *dl = ImGui::GetForegroundDrawList(viewport);
+    // A full-screen, input-less window carries the dimming, so the bubble (a
+    // window brought to front after it) stays bright. The foreground draw list
+    // would paint over the bubble.
+    ImGui::SetNextWindowPos(viewport->Pos);
+    ImGui::SetNextWindowSize(viewport->Size);
+    ImGui::Begin("##tour_dim", nullptr,
+                 ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoInputs |
+                     ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoBackground |
+                     ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking |
+                     ImGuiWindowFlags_NoFocusOnAppearing);
+    ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow());
+    ImDrawList *dl = ImGui::GetWindowDrawList();
     const ImU32 dim = IM_COL32(0, 0, 0, 150);
     if (has_target) {
         ImRect t(ImVec2(ImMax(target.Min.x, view.Min.x), ImMax(target.Min.y, view.Min.y)),
@@ -254,6 +265,7 @@ inline void Draw() {
     } else {
         dl->AddRectFilled(view.Min, view.Max, dim);
     }
+    ImGui::End();
 
     const float font = ImGui::GetFontSize();
     const float width = font * 26.0f;
