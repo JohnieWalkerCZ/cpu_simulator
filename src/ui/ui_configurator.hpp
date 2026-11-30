@@ -3630,6 +3630,7 @@ inline void DrawTopBar(ConfiguratorState &st) {
     const char *themes[] = {T("Modern Dark"), T("Retro Amber"),
                             T("Green Phosphor"), T("Flat Classic Windows")};
     int theme_idx = static_cast<int>(st.theme);
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 9.0f);
     if (ImGui::Combo(T("Theme"), &theme_idx, themes, IM_ARRAYSIZE(themes))) {
         st.theme = static_cast<UITheme>(theme_idx);
         ApplyTheme(st.theme);
@@ -3644,6 +3645,7 @@ inline void DrawTopBar(ConfiguratorState &st) {
     for (int i = 0; i < 4; ++i)
         if (std::abs(st.settings.ui_scale - scale_values[i]) < 0.001)
             scale_idx = i;
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 5.0f);
     if (ImGui::Combo(T("UI scale"), &scale_idx, scales,
                      IM_ARRAYSIZE(scales))) {
         st.settings.ui_scale = scale_values[scale_idx];
@@ -3660,6 +3662,10 @@ inline void UI_Configurator(ConfiguratorState &st) {
     if (st.last_validated_version != st.doc_version)
         st.RefreshValidation();
     ImGui::Begin(I18n::Win("CPU Configurator"));
+    // Fields default to ~65% of the window, far too wide for names and bus
+    // widths: a fixed, readable width instead (multi-line boxes and
+    // explicit SetNextItemWidth calls are unaffected).
+    ImGui::PushItemWidth(ImGui::GetFontSize() * 16.0f);
     ConfiguratorDetail::HandleKeyboardShortcuts(st);
     const float topbar_y0 = ImGui::GetCursorScreenPos().y;
     ConfiguratorDetail::DrawTopBar(st);
@@ -3751,5 +3757,6 @@ inline void UI_Configurator(ConfiguratorState &st) {
     ConfiguratorDetail::RenderDeleteModal(st);
     ConfiguratorDetail::RenderOpenConfirmModal(st);
     ConfiguratorDetail::RenderQuitModal(st);
+    ImGui::PopItemWidth();
     ImGui::End();
 }
