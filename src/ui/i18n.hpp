@@ -188,6 +188,7 @@ namespace I18n {
 inline void DrawLanguageCombo() {
     static const char *names[] = {"Čeština", "English"};
     int index = English() ? 1 : 0;
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7.0f);
     if (ImGui::Combo(T("Language"), &index, names, 2))
         SetEnglish(index == 1);
 }
