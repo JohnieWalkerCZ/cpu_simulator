@@ -46,3 +46,27 @@ Shortcuts do not fire while editing a text field. The toolbar controls the UI sc
 Hover over `(?)` for help with a field. The status line summarizes validation. Export and simulator launch are blocked while the configuration is invalid.
 
 Saving serializes JSON with two-space indentation; key order and line breaks can change.
+
+## Custom flags
+
+Besides the built-in rules (`result_zero`, `result_negative`, `carry_add`, `carry_sub`, `overflow_add`, `overflow_sub`) a flag can be defined by an expression. On the **ALU** tab, add a flag and fill in **Expression**; in the JSON it is the `expression` key of the flag:
+
+```json
+"alu": {
+  "flags": [
+    { "name": "Z", "bit": 0, "type": "zero" },
+    { "name": "P", "bit": 4, "type": "parity",  "expression": "(res & 1) == 0" },
+    { "name": "G", "bit": 5, "type": "greater", "expression": "res > a" },
+    { "name": "H", "bit": 6, "type": "half",    "expression": "((a & 15) + (b & 15)) > 15" }
+  ],
+  "operations": [
+    { "name": "ADD", "code": 1, "expression": "a + b", "latency": 1,
+      "flag_rules": { "Z": "result_zero", "P": "x", "G": "x", "H": "x" } }
+  ]
+}
+```
+
+- The expression may use `a`, `b`, `c` (the ALU inputs), `res` (the result) and `max_val` (all ones in the operand width), numbers, and the operators `+ - * / & | ^ ~ << >> == != < <= > >= && || !`. The flag is set when the expression is non-zero.
+- An operation updates a flag only if it lists it in `flag_rules`. When the flag has its own expression, the rule's value is ignored (`"x"` above is a placeholder). The rule's value can instead be an expression itself, so one flag can be computed differently by each operation.
+- The flag is one bit of the register with the `status_flags` role, so `bit` must fit its width and be unique. An unknown name in the expression makes the configuration invalid (see **Problems**).
+- A branch can test any flag by its `name` or `type`, with `!` to negate: `"condition": "G"`, `"condition": "!parity"`.

@@ -48,3 +48,27 @@ Zkratky se nespouštějí při úpravě textového pole. Měřítko rozhraní lz
 U složitějších polí zobrazí symbol `(?)` krátkou nápovědu. Stavový řádek shrnuje platnost konfigurace. Export a spuštění simulátoru jsou při neplatné konfiguraci zablokované.
 
 Uložením se JSON znovu naformátuje s odsazením dvou mezer; pořadí klíčů a zalomení se mohou změnit.
+
+## Vlastní příznaky
+
+Kromě vestavěných pravidel (`result_zero`, `result_negative`, `carry_add`, `carry_sub`, `overflow_add`, `overflow_sub`) lze příznak definovat výrazem. Na záložce **ALU** přidejte příznak a vyplňte **Expression**; v JSON je to klíč `expression` u příznaku:
+
+```json
+"alu": {
+  "flags": [
+    { "name": "Z", "bit": 0, "type": "zero" },
+    { "name": "P", "bit": 4, "type": "parity",  "expression": "(res & 1) == 0" },
+    { "name": "G", "bit": 5, "type": "greater", "expression": "res > a" },
+    { "name": "H", "bit": 6, "type": "half",    "expression": "((a & 15) + (b & 15)) > 15" }
+  ],
+  "operations": [
+    { "name": "ADD", "code": 1, "expression": "a + b", "latency": 1,
+      "flag_rules": { "Z": "result_zero", "P": "x", "G": "x", "H": "x" } }
+  ]
+}
+```
+
+- Výraz smí používat `a`, `b`, `c` (vstupy ALU), `res` (výsledek) a `max_val` (samé jedničky v šířce operandu), čísla a operátory `+ - * / & | ^ ~ << >> == != < <= > >= && || !`. Příznak se nastaví, když je výraz nenulový.
+- Operace mění příznak jen tehdy, když ho uvádí v `flag_rules`. Pokud má příznak vlastní výraz, hodnota pravidla se ignoruje (`"x"` výše je zástupná). Hodnotou pravidla může být i výraz, takže jeden příznak lze v každé operaci počítat jinak.
+- Příznak je jeden bit registru s rolí `status_flags`, takže `bit` se musí vejít do jeho šířky a nesmí se opakovat. Neznámé jméno ve výrazu udělá konfiguraci neplatnou (viz **Problems**).
+- Skok může testovat libovolný příznak podle `name` nebo `type`, s `!` pro negaci: `"condition": "G"`, `"condition": "!parity"`.
