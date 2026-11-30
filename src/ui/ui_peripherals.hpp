@@ -6,7 +6,7 @@ inline void UI_Peripherals(CPU &cpu, const Config &config,
     if (config.peripherals.empty())
         return;
 
-    ImGui::Begin("I/O Peripherals");
+    ImGui::Begin(I18n::Win("I/O Peripherals"));
 
     for (const auto &def : config.peripherals) {
         if (ImGui::CollapsingHeader(def.name.c_str(),
@@ -14,7 +14,7 @@ inline void UI_Peripherals(CPU &cpu, const Config &config,
 
             if (def.type == "text_display") {
                 ImGui::TextDisabled(
-                    "Mapped to %s",
+                    T("Mapped to %s"),
                     FormatHexValue(def.address_start, config.addr_width).c_str());
                 ImGui::BeginChild((def.name + "_scroll").c_str(),
                                   ImVec2(0, 100), true);
@@ -27,7 +27,7 @@ inline void UI_Peripherals(CPU &cpu, const Config &config,
 
             else if (def.type == "grid_display") {
                 ImGui::TextDisabled(
-                    "Mapped to %s - %s",
+                    T("Mapped to %s - %s"),
                     FormatHexValue(def.address_start, config.addr_width).c_str(),
                     FormatHexValue(def.address_end, config.addr_width).c_str());
                 int width = def.parameters.count("width")
@@ -59,24 +59,24 @@ inline void UI_Peripherals(CPU &cpu, const Config &config,
 
             else if (def.type == "input") {
                 ImGui::TextDisabled(
-                    "Mapped to %s",
+                    T("Mapped to %s"),
                     FormatHexValue(def.address_start, config.addr_width).c_str());
-                ImGui::Text("Press a key to send to CPU:");
+                ImGui::Text(T("Press a key to send to CPU:"));
                 if (ImGui::Button(" A "))
                     p_state.key_states[def.name] = 'A';
                 ImGui::SameLine();
                 if (ImGui::Button(" B "))
                     p_state.key_states[def.name] = 'B';
                 ImGui::SameLine();
-                if (ImGui::Button(" ENT "))
+                if (ImGui::Button(T(" ENT ")))
                     p_state.key_states[def.name] = '\n';
-                ImGui::TextColored(ImVec4(1, 1, 0, 1), "Buffer: %c",
+                ImGui::TextColored(ImVec4(1, 1, 0, 1), T("Buffer: %c"),
                                    (char)p_state.key_states[def.name]);
             }
 
             else if (def.type == "declarative") {
                 ImGui::TextDisabled(
-                    "Mapped to %s - %s",
+                    T("Mapped to %s - %s"),
                     FormatHexValue(def.address_start, config.addr_width).c_str(),
                     FormatHexValue(def.address_end, config.addr_width).c_str());
 
@@ -90,12 +90,12 @@ inline void UI_Peripherals(CPU &cpu, const Config &config,
 
                 if (active_dp) {
                     if (!def.registers.empty()) {
-                        ImGui::Text("Memory-Mapped Registers:");
+                        ImGui::Text(T("Memory-Mapped Registers:"));
                         if (ImGui::BeginTable((def.name + "_regs").c_str(), 2,
                                               ImGuiTableFlags_Borders |
                                                   ImGuiTableFlags_RowBg)) {
-                            ImGui::TableSetupColumn("Name (Offset)");
-                            ImGui::TableSetupColumn("Value");
+                            ImGui::TableSetupColumn(T("Name (Offset)"));
+                            ImGui::TableSetupColumn(T("Value"));
                             ImGui::TableHeadersRow();
 
                             const auto &live_regs = active_dp->get_registers();
@@ -124,12 +124,12 @@ inline void UI_Peripherals(CPU &cpu, const Config &config,
                     const auto &ivars = active_dp->get_internal_vars();
                     if (!ivars.empty()) {
                         ImGui::Spacing();
-                        ImGui::Text("Internal Hardware State (Hidden):");
+                        ImGui::Text(T("Internal Hardware State (Hidden):"));
                         if (ImGui::BeginTable((def.name + "_ivars").c_str(), 2,
                                               ImGuiTableFlags_Borders |
                                                   ImGuiTableFlags_RowBg)) {
-                            ImGui::TableSetupColumn("Variable");
-                            ImGui::TableSetupColumn("Value");
+                            ImGui::TableSetupColumn(T("Variable"));
+                            ImGui::TableSetupColumn(T("Value"));
                             ImGui::TableHeadersRow();
 
                             for (const auto &[var_name, val] : ivars) {

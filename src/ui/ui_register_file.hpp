@@ -5,14 +5,14 @@
 #include <vector>
 
 inline void UI_RegisterFile(CPU &cpu, GUIState &gui) {
-    ImGui::Begin("Register File");
+    ImGui::Begin(I18n::Win("Register File"));
     auto &regs = cpu.get_registers();
     const auto &reg_defs = regs.get_defs();
 
-    ImGui::Checkbox("Show Register Bits (Interactive)",
+    ImGui::Checkbox(T("Show Register Bits (Interactive)"),
                     &gui.show_register_bits);
     ImGui::SameLine();
-    ImGui::Checkbox("Show Nesting Hierarchy", &gui.show_subreg_hierarchy);
+    ImGui::Checkbox(T("Show Nesting Hierarchy"), &gui.show_subreg_hierarchy);
     ImGui::Separator();
 
     std::vector<int> reg_depths(reg_defs.size(), 0);
@@ -36,16 +36,16 @@ inline void UI_RegisterFile(CPU &cpu, GUIState &gui) {
     if (ImGui::BeginTable("RegTable", num_cols,
                           ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg |
                               ImGuiTableFlags_Resizable)) {
-        ImGui::TableSetupColumn("Register", ImGuiTableColumnFlags_WidthFixed,
+        ImGui::TableSetupColumn(T("Register"), ImGuiTableColumnFlags_WidthFixed,
                                 150.0f);
-        ImGui::TableSetupColumn("Hex", ImGuiTableColumnFlags_WidthFixed, 80.0f);
+        ImGui::TableSetupColumn(T("Hex"), ImGuiTableColumnFlags_WidthFixed, 80.0f);
         if (gui.show_register_bits) {
-            ImGui::TableSetupColumn("Bits (MSB -> LSB)",
+            ImGui::TableSetupColumn(T("Bits (MSB -> LSB)"),
                                     ImGuiTableFlags_SizingStretchProp);
         }
-        ImGui::TableSetupColumn("Decimal", ImGuiTableColumnFlags_WidthFixed,
+        ImGui::TableSetupColumn(T("Decimal"), ImGuiTableColumnFlags_WidthFixed,
                                 100.0f);
-        ImGui::TableSetupColumn("Role", ImGuiTableColumnFlags_WidthFixed,
+        ImGui::TableSetupColumn(T("Role"), ImGuiTableColumnFlags_WidthFixed,
                                 120.0f);
         ImGui::TableHeadersRow();
 
@@ -110,11 +110,11 @@ inline void UI_RegisterFile(CPU &cpu, GUIState &gui) {
 
                         if (ImGui::IsItemHovered()) {
                             ImGui::BeginTooltip();
-                            ImGui::Text("Register: %s", def.name.c_str());
-                            ImGui::Text("Register Bit: %d", bit_idx);
-                            ImGui::Text("Physical Bit Index: %d",
+                            ImGui::Text(T("Register: %s"), def.name.c_str());
+                            ImGui::Text(T("Register Bit: %d"), bit_idx);
+                            ImGui::Text(T("Physical Bit Index: %d"),
                                         def.bit_mapping[bit_idx]);
-                            ImGui::Text("Physical Reg Index: %d",
+                            ImGui::Text(T("Physical Reg Index: %d"),
                                         def.physical_index);
                             ImGui::EndTooltip();
                         }
@@ -136,7 +136,7 @@ inline void UI_RegisterFile(CPU &cpu, GUIState &gui) {
 
                         if (ImGui::IsItemHovered()) {
                             ImGui::BeginTooltip();
-                            ImGui::Text("Unmapped slot for physical bit %d", p);
+                            ImGui::Text(T("Unmapped slot for physical bit %d"), p);
                             ImGui::EndTooltip();
                         }
 
@@ -156,7 +156,7 @@ inline void UI_RegisterFile(CPU &cpu, GUIState &gui) {
             if (!def.role.empty()) {
                 ImGui::TextDisabled("%s", def.role.c_str());
             } else if (def.is_alias && def.parent_index != -1) {
-                ImGui::TextDisabled("alias of %s",
+                ImGui::TextDisabled(T("alias of %s"),
                                     reg_defs[def.parent_index].name.c_str());
             } else {
                 ImGui::TextDisabled("-");

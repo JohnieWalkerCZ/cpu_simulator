@@ -24,11 +24,16 @@ static int failures = 0;
         }                                                                      \
     } while (0)
 
+static pid_t started[8];
+static int started_count = 0;
+
 static pid_t StartSleep() {
     char arg0[] = "sleep", arg1[] = "30";
     char *args[] = {arg0, arg1, nullptr};
     pid_t pid = 0;
     posix_spawnp(&pid, "sleep", nullptr, nullptr, args, environ);
+    if (started_count < 8)
+        started[started_count++] = pid;
     return pid;
 }
 
@@ -80,6 +85,10 @@ int main() {
     std::ofstream(dir / "junk.pid") << "hello\n";
     CHECK(!AppLauncher::TerminatePrevious("junk", dir));
 
+    for (int i = 0; i < started_count; ++i) { // do not leave sleeps behind on failure
+        kill(started[i], SIGKILL);
+        waitpid(started[i], &status, 0);
+    }
     std::filesystem::remove_all(dir);
     if (failures == 0)
         std::cout << "test_app_launcher: OK\n";

@@ -2,14 +2,14 @@
 #include "ui_common.hpp"
 
 inline void UI_MemoryView(CPU &cpu, GUIState &gui) {
-    ImGui::Begin("Memory Explorer");
-    ImGui::Checkbox("Show Full Address Space", &gui.show_full_memory);
-    ImGui::InputText("Watchpoint address", gui.watchpoint_address,
+    ImGui::Begin(I18n::Win("Memory Explorer"));
+    ImGui::Checkbox(T("Show Full Address Space"), &gui.show_full_memory);
+    ImGui::InputText(T("Watchpoint address"), gui.watchpoint_address,
                      sizeof(gui.watchpoint_address));
-    ImGui::Checkbox("Read", &gui.watchpoint_on_read);
+    ImGui::Checkbox(T("Read"), &gui.watchpoint_on_read);
     ImGui::SameLine();
-    ImGui::Checkbox("Write", &gui.watchpoint_on_write);
-    if (ImGui::Button("Toggle Watchpoint")) {
+    ImGui::Checkbox(T("Write"), &gui.watchpoint_on_write);
+    if (ImGui::Button(T("Toggle Watchpoint"))) {
         try {
             word_t address = parse_word(gui.watchpoint_address);
             auto toggle = [address](auto &watchpoints) {
@@ -60,7 +60,7 @@ inline void UI_MemoryView(CPU &cpu, GUIState &gui) {
 
     if (!gui.show_full_memory && mem.size() > 256) {
         ImGui::TextDisabled(
-            "... (Use checkbox to see all %s bytes) ...",
+            T("... (Use checkbox to see all %s bytes) ..."),
             word_to_dec_string(mem.size()).c_str());
     }
 
@@ -69,10 +69,10 @@ inline void UI_MemoryView(CPU &cpu, GUIState &gui) {
 }
 
 inline void UI_ProgramView(CPU &cpu, GUIState &gui) {
-    ImGui::Begin("Program Execution");
+    ImGui::Begin(I18n::Win("Program Execution"));
 
     if (cpu.get_code().empty()) {
-        ImGui::TextDisabled("No program currently loaded.");
+        ImGui::TextDisabled(T("No program currently loaded."));
         ImGui::End();
         return;
     }
@@ -202,7 +202,7 @@ inline void UI_ProgramView(CPU &cpu, GUIState &gui) {
                 gui.breakpoints.insert(curr_addr);
         }
         if (ImGui::IsItemHovered())
-            ImGui::SetTooltip("Toggle Breakpoint");
+            ImGui::SetTooltip(T("Toggle Breakpoint"));
         ImGui::PopID();
         ImGui::SameLine();
 
@@ -227,18 +227,18 @@ inline void UI_ProgramView(CPU &cpu, GUIState &gui) {
 }
 
 inline void UI_FlashROMView(CPU &cpu, GUIState &gui) {
-    ImGui::Begin("Instruction ROM (Flash)");
+    ImGui::Begin(I18n::Win("Instruction ROM (Flash)"));
 
     auto &mem = cpu.get_memory();
     if (!mem.is_harvard()) {
-        ImGui::TextWrapped("Von Neumann Architecture is Active.");
-        ImGui::TextDisabled("Instruction Memory is unified with Data RAM. "
-                            "Check the 'Memory Explorer' window.");
+        ImGui::TextWrapped(T("Von Neumann Architecture is Active."));
+        ImGui::TextDisabled(T("Instruction Memory is unified with Data RAM. "
+                            "Check the 'Memory Explorer' window."));
         ImGui::End();
         return;
     }
 
-    ImGui::Checkbox("Show Full Address Space##flash", &gui.show_full_memory);
+    ImGui::Checkbox(T("Show Full Address Space##flash"), &gui.show_full_memory);
     ImGui::Separator();
 
     word_t pc = cpu.get_registers().get_pc();
@@ -272,7 +272,7 @@ inline void UI_FlashROMView(CPU &cpu, GUIState &gui) {
 
     if (!gui.show_full_memory && mem.size() > 256) {
         ImGui::TextDisabled(
-            "... (Use checkbox to see all %s bytes) ...",
+            T("... (Use checkbox to see all %s bytes) ..."),
             word_to_dec_string(mem.size()).c_str());
     }
 

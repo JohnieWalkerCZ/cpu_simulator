@@ -7,6 +7,7 @@
 #include "ui/ui_memory.hpp"
 #include "ui/ui_peripherals.hpp"
 #include "ui/app_launcher.hpp"
+#include "ui/i18n.hpp"
 #include "ui/font_czech.hpp"
 #include "ui/tour_steps.hpp"
 #include "ui/ui_stack_frame_explorer.hpp"
@@ -15,6 +16,8 @@
 #include <cctype>
 #include <cstdio>
 #include <filesystem>
+#include <fstream>
+#include <sstream>
 #include <functional>
 #include <iostream>
 #include <mutex>
@@ -40,17 +43,17 @@ static void BuildDefaultLayout(ImGuiID dockspace, ImVec2 size) {
     ImGuiID center_bottom =
         ImGui::DockBuilderSplitNode(center, ImGuiDir_Down, 0.45f, nullptr, &center);
     ImGuiID right_bottom = ImGui::DockBuilderSplitNode(right, ImGuiDir_Down, 0.5f, nullptr, &right);
-    ImGui::DockBuilderDockWindow("Control Tower", left);
-    ImGui::DockBuilderDockWindow("Register File", left_bottom);
-    ImGui::DockBuilderDockWindow("ALU Monitor", left_bottom);
-    ImGui::DockBuilderDockWindow("System Schematic", center);
-    ImGui::DockBuilderDockWindow("Live Assembler", center_bottom);
-    ImGui::DockBuilderDockWindow("Program Execution", center_bottom);
-    ImGui::DockBuilderDockWindow("Micro-op Pipeline", center_bottom);
-    ImGui::DockBuilderDockWindow("Memory Explorer", right);
-    ImGui::DockBuilderDockWindow("Instruction ROM (Flash)", right);
-    ImGui::DockBuilderDockWindow("I/O Peripherals", right_bottom);
-    ImGui::DockBuilderDockWindow("Stack Frame Explorer", right_bottom);
+    ImGui::DockBuilderDockWindow(I18n::WinId("Control Tower"), left);
+    ImGui::DockBuilderDockWindow(I18n::WinId("Register File"), left_bottom);
+    ImGui::DockBuilderDockWindow(I18n::WinId("ALU Monitor"), left_bottom);
+    ImGui::DockBuilderDockWindow(I18n::WinId("System Schematic"), center);
+    ImGui::DockBuilderDockWindow(I18n::WinId("Live Assembler"), center_bottom);
+    ImGui::DockBuilderDockWindow(I18n::WinId("Program Execution"), center_bottom);
+    ImGui::DockBuilderDockWindow(I18n::WinId("Micro-op Pipeline"), center_bottom);
+    ImGui::DockBuilderDockWindow(I18n::WinId("Memory Explorer"), right);
+    ImGui::DockBuilderDockWindow(I18n::WinId("Instruction ROM (Flash)"), right);
+    ImGui::DockBuilderDockWindow(I18n::WinId("I/O Peripherals"), right_bottom);
+    ImGui::DockBuilderDockWindow(I18n::WinId("Stack Frame Explorer"), right_bottom);
     ImGui::DockBuilderFinish(dockspace);
 }
 
@@ -102,7 +105,16 @@ int main(int argc, char **argv) {
     Fonts::AddCzechFallback();
     ImGuiIO &io = ImGui::GetIO();
     io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
+    I18n::Init();
+    // An imgui.ini written before the windows got language-independent IDs
+    // ("Title###Name") would leave every window floating: rebuild the layout.
     bool need_default_layout = !std::filesystem::exists(io.IniFilename);
+    if (!need_default_layout) {
+        std::ifstream ini(io.IniFilename);
+        std::stringstream text;
+        text << ini.rdbuf();
+        need_default_layout = text.str().find("###") == std::string::npos;
+    }
 
     ImGui_ImplSDL2_InitForOpenGL(window, gl_context);
     ImGui_ImplOpenGL3_Init(glsl_version);

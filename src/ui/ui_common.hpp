@@ -1,4 +1,5 @@
 #pragma once
+#include "i18n.hpp"
 #include "core/cpu.hpp"
 #include "core/history.hpp"
 #include "imgui.h"
