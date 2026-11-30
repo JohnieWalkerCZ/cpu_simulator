@@ -201,9 +201,11 @@ int main(int argc, char **argv) {
             UI_MemoryView(cpu, gui);
             UI_StackFrameExplorer(cpu, gui);
             UI_FlashROMView(cpu, gui);
-            UI_MicrocodePipeline(cpu);
+            // Tab order of the bottom-centre dock follows submission order on
+            // the first run: Live Assembler, Program Execution, Micro-op Pipeline.
             UI_Assembler(cpu, gui, p_state);
             UI_ProgramView(cpu, gui);
+            UI_MicrocodePipeline(cpu);
             UI_Peripherals(cpu, cfg, p_state);
             UI_SystemSchematic(cpu, gui); // Pass GUIState
         }
