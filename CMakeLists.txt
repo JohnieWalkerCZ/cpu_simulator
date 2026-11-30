@@ -246,6 +246,12 @@ target_link_libraries(test_app_settings PRIVATE cpu_core)
 add_test(NAME test_app_settings COMMAND test_app_settings)
 set_tests_properties(test_app_settings PROPERTIES WORKING_DIRECTORY "${TEST_WORKING_DIR}")
 
+add_executable(test_tour_progress
+    tests/test_tour_progress.cpp
+)
+target_link_libraries(test_tour_progress PRIVATE cpu_core)
+add_test(NAME test_tour_progress COMMAND test_tour_progress)
+
 add_executable(test_duplicate
     tests/test_duplicate.cpp
 )

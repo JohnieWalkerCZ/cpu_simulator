@@ -6,10 +6,13 @@
 #include "ui/ui_cpu.hpp"
 #include "ui/ui_memory.hpp"
 #include "ui/ui_peripherals.hpp"
+#include "ui/font_czech.hpp"
+#include "ui/tour_steps.hpp"
 #include "ui/ui_stack_frame_explorer.hpp"
 #include "ui/web_platform.hpp"
 #include <SDL.h>
 #include <cctype>
+#include <cstdio>
 #include <filesystem>
 #include <functional>
 #include <iostream>
@@ -90,6 +93,7 @@ int main(int argc, char **argv) {
 
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
+    Fonts::AddCzechFallback();
     ImGuiIO &io = ImGui::GetIO();
     io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
     bool need_default_layout = !std::filesystem::exists(io.IniFilename);
@@ -110,6 +114,33 @@ int main(int argc, char **argv) {
         });
     ApplyTheme(gui.active_theme);
     bool done = false;
+
+    // Guided tour. "Load a sample program" tries the register naming of the
+    // bundled configs (R0/R1, then A/B); on a custom ISA it reports the error.
+    Tour::Init("sim1", Tour::SimulatorSteps(), nullptr, [&](Tour::Action) {
+        static const char *samples[] = {"LDI R0, 5\nLDI R1, 3\nADD R0, R1\nHLT\n",
+                                        "LDI A, 5\nLDI B, 3\nADD A, B\nHLT\n"};
+        std::lock_guard<std::mutex> lock(gui.cpu_mutex);
+        for (const char *source : samples) {
+            try {
+                Assembler assembler(cpu.get_config());
+                auto machine_code = assembler.assemble(source, 0);
+                std::snprintf(gui.asm_source, sizeof(gui.asm_source), "%s", source);
+                cpu.load_program(machine_code, 0);
+                cpu.reset();
+                gui.history.clear();
+                gui.stack_frames = StackFrameState();
+                ResetPeripheralsState(cpu.get_config(), p_state);
+                gui.asm_status = "Success! Compiled " + std::to_string(machine_code.size()) +
+                                 " memory units.";
+                gui.asm_error = false;
+                return;
+            } catch (const std::exception &e) {
+                gui.asm_status = std::string("Sample program does not fit this CPU: ") + e.what();
+                gui.asm_error = true;
+            }
+        }
+    });
 
     // CPU execution runs on a background thread (RunCPUWorkerLoop) so that
     // high clock_speed settings can step as fast as requested without
@@ -170,6 +201,7 @@ int main(int argc, char **argv) {
             UI_Peripherals(cpu, cfg, p_state);
             UI_SystemSchematic(cpu, gui); // Pass GUIState
         }
+        Tour::Draw(); // after the windows, outside the CPU lock (the action takes it)
 
         ImGui::Render();
         glViewport(0, 0, (int)(io.DisplaySize.x * io.DisplayFramebufferScale.x),
