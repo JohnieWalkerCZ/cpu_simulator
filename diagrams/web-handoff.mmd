@@ -1,0 +1,19 @@
+flowchart LR
+    IDX[index.html<br/>úvodní stránka] --> SIM[cpu_sim.html<br/>záložka cpu_sandbox_cpu_sim]
+    IDX --> CFGR[cpu_configurator.html<br/>záložka cpu_sandbox_cpu_configurator]
+    CFGR -->|Spustit simulátor:<br/>JSON do localStorage| LS[(localStorage<br/>cpu_sandbox_config)]
+    SIM -->|Upravit v konfigurátoru:<br/>JSON do localStorage| LS
+    LS -->|?config=@shared<br/>znovu použije pojmenovanou záložku| SIM
+    LS -->|?config=@shared| CFGR
+    CFGR -->|neuložené změny| ASK[Potvrzení před zavřením nebo nahrazením]
+    PREF[(localStorage<br/>cpu_sandbox_tour)] -.->|jazyk, hotové prohlídky| SIM
+    PREF -.-> CFGR
+    GH[GitHub Actions<br/>pages.yml] -->|emcmake + cmake| BUILD[build-web: html, js, wasm, data]
+    BUILD --> PAGES[GitHub Pages]
+
+    classDef page fill:#e1f5fe,stroke:#01579b,stroke-width:2px;
+    classDef store fill:#fff3e0,stroke:#e65100,stroke-width:2px;
+    classDef ci fill:#e8f5e9,stroke:#2e7d32,stroke-width:2px;
+    class IDX,SIM,CFGR page;
+    class LS,PREF,ASK store;
+    class GH,BUILD,PAGES ci;

@@ -109,42 +109,20 @@ Also headless:
 
 ## System Diagrams & Visualization
 
-The architecture is documented visually using [Mermaid](https://mermaid.js.org/) (`.mmd`) specifications located inside the `diagrams/` directory. These source diagrams describe:
-* **`complete.mmd`**: The entire hardware loop, connecting the memory spaces, register routing, execution pipelines, and declarative peripherals.
+The architecture is documented visually using [Mermaid](https://mermaid.js.org/) (`.mmd`) specifications located inside the `diagrams/` directory. English overviews:
+* **`complete.mmd`**: The whole system: configuration, CPU, memory (MMU, TLB, cache, MMIO), ALU, executor, statistics, history, GUI, configurator, language and tour, and the headless tools.
 * **`classes.mmd`**: Object relationships and class structure interfaces.
-* **`executor.mmd`**: The internal control unit state machine transitions.
+* **`executor.mmd`**: The internal control unit state machine transitions, including trace, pipeline stalls and branch flush.
 * **`microop.mmd`**: Micro-operation actions and their effects.
 
-### Generating PNG Diagrams
-High-resolution `.png` images are compiled from the `.mmd` source files using the `mermaid-cli` compiler utility (`mmdc`).
+Czech diagrams of single topics: `cpu-architecture`, `cpu-datapath`, `instruction-cycle`, `microoperation-path`, `interrupt-lifecycle`, `mmio-flow`, `memory-topology`, `memory-access` (alignment, MMU/TLB, segments, cache), `assembler-decoder`, `configuration-lifecycle`, `gui-system` (threads, windows, language, tour), `tooling` (`cpu_validate`, trace compare, benchmarks, autograder, assignment mode) and `web-handoff` (browser build: tabs, localStorage, Pages).
 
-#### 1. Install the Mermaid CLI
-If you do not have it installed globally on your machine, you can install it via Node.js:
+### Generating PNG Diagrams
+`.png` images are compiled from the `.mmd` sources with the Mermaid CLI (`mmdc`); the PNGs are not kept in the repository.
+
 ```bash
 npm install -g @mermaid-js/mermaid-cli
-```
-
-#### 2. Execute the Generator Script
-An automation script is provided in the `diagrams/` folder. It reads each diagram file and builds high-width outputs configured to match their logical complexity:
-```bash
-cd diagrams
-chmod +x generate_images.sh
-./generate_images.sh
-```
-
-#### Under the Hood: `generate_images.sh`
-The generation shell script works as follows:
-```bash
-#!/bin/bash
-diagrams=("complete 10000" "classes 3000" "executor 4000" "microop 4000")
-
-for i in "${diagrams[@]}"; 
-do
-    set -- $i 
-    echo "GENERATING: $1.mmd"
-    mmdc -i $1.mmd -o $1.png -w $2
-    echo "" 
-done
+./diagrams/generate_images.sh      # renders every diagrams/*.mmd to a PNG next to it
 ```
 
 ---

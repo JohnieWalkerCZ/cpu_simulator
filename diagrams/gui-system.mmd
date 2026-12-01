@@ -1,17 +1,23 @@
 flowchart TB
     CPU[CPU simulátor] --> LOCK[gui.cpu_mutex]
-    WORKER[Pracovní vlákno<br/>RunCPUWorkerLoop] -->|step / step_uop| LOCK
-    LOCK --> SNAP[Snímek stavu CPU]
+    WORKER[Pracovní vlákno<br/>RunCPUWorkerLoop<br/>v prohlížeči: krok na snímek] -->|step / step_uop| LOCK
+    LOCK --> SNAP[Snímek stavu CPU<br/>ExecutionHistory]
     LOCK --> SCHEMA[Systémové schéma<br/>registry, ALU, paměť, sběrnice]
     LOCK --> PANELS[GUI panely]
-    PANELS --> R[Registry]
+    PANELS --> CT[Řízení<br/>běh, časová osa, statistiky]
+    PANELS --> R[Registry a ALU]
     PANELS --> M[Paměť / Flash ROM]
-    PANELS --> A[Assembler]
-    PANELS --> P[Pipeline mikrooperací]
+    PANELS --> A[Assembler a provádění programu]
+    PANELS --> P[Mikrooperace]
+    PANELS --> ST[Zásobník]
     PANELS --> IO[Periferie]
-    UI[GUI vlákno<br/>SDL + OpenGL + ImGui] --> LOCK
+    UI[GUI vlákno<br/>SDL + OpenGL / WebGL + ImGui] --> LOCK
     SNAP --> UI
     UI --> PANELS
+    I18N[I18n: jazyk, T / Tf] -.-> PANELS
+    I18N -.-> SCHEMA
+    TOUR[Prohlídka: zvýraznění oken] -.-> PANELS
+    TOUR -.-> SCHEMA
 
     classDef cpu fill:#e1f5fe,stroke:#01579b,stroke-width:2px;
     classDef sync fill:#fff3e0,stroke:#e65100,stroke-width:2px;
@@ -19,5 +25,5 @@ flowchart TB
     classDef panel fill:#e8f5e9,stroke:#2e7d32,stroke-width:2px;
     class CPU cpu;
     class WORKER,UI,LOCK,SNAP sync;
-    class SCHEMA,PANELS ui;
-    class R,M,A,P,IO panel;
+    class SCHEMA,PANELS,I18N,TOUR ui;
+    class CT,R,M,A,P,ST,IO panel;

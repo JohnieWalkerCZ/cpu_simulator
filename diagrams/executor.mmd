@@ -1,19 +1,28 @@
 flowchart TD
     Start([Executor::step_uop]) --> Halt{Halted?}
     Halt -->|yes| End([Return])
-    Halt -->|no| State{Execution state}
-    State -->|FETCH| Fetch[Read first unit at PC with execute access; decode opcode and fetch remaining units]
+    Halt -->|no| Trace[Record trace entry, keep the last 1000; count the cycle]
+    Trace --> State{Execution state}
+    State -->|FETCH| Fetch[Read first unit at PC with execute access; decode opcode and fetch remaining units; count fetched units]
     Fetch --> DecodeNext[Set state to DECODE] --> End
-    State -->|DECODE| Decode[Decode instruction; reject invalid encoding or register index]
-    Decode --> ExecuteNext[Reset execution counters; set state to EXECUTE_UOPS] --> End
-    State -->|EXECUTE_UOPS| Mode{Latency mode}
+    State -->|DECODE| Decode[Decode instruction; reject invalid encoding or register index; count instruction]
+    Decode --> Hazard{Pipeline enabled, no forwarding, source register was the previous destination?}
+    Hazard -->|yes| SetStall[Queue data-hazard stall cycles]
+    Hazard -->|no| ExecuteNext
+    SetStall --> ExecuteNext[Reset execution counters; set state to EXECUTE_UOPS] --> End
+    State -->|EXECUTE_UOPS| Stall{Stall cycles queued?}
+    Stall -->|yes| Burn[Burn one stall cycle; count it] --> End
+    Stall -->|no| Mode{Latency mode}
     Mode -->|dynamic| Dynamic[Execute sequentially; ALU operations can take multiple cycles]
     Mode -->|bottleneck| Bottleneck[Execute sequentially and wait until instruction latency is met]
     Mode -->|additive| Additive[Execute sequentially then wait instruction latency cycles]
     Mode -->|strict| Strict[Spread or batch micro-ops across target cycles]
     Dynamic & Bottleneck & Additive & Strict --> Finished{Execution complete?}
     Finished -->|no| End
-    Finished -->|yes| DoneNext[Set state to DONE] --> End
+    Finished -->|yes| Flush{Branch taken and pipeline enabled?}
+    Flush -->|yes| FlushCost[Queue branch flush stall cycles; count flush]
+    Flush -->|no| DoneNext
+    FlushCost --> DoneNext[Set state to DONE] --> End
     State -->|DONE| PC{PC unchanged and not explicitly modified?}
     PC -->|yes| Advance[Advance PC by fetched units in bytes]
     PC -->|no| Interrupt

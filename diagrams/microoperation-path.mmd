@@ -2,11 +2,11 @@ flowchart LR
     U[Microoperace] --> S{Typ akce}
     S --> C[copy<br/>zdroj → cíl]
     S --> A[alu<br/>a, b, c → výsledek]
-    S --> M[mem_read / mem_write<br/>adresa + ochrana]
+    S --> M[mem_read / mem_write / atomic_cas<br/>adresa + ochrana]
     S --> B[branch<br/>podmínka → PC]
     S --> IO[port / coproc<br/>I/O operace]
     C --> W[Zápis do registru nebo paměti]
-    A --> F[FLAGS + výsledek]
+    A --> F[FLAGS + výsledek<br/>pravidla a výrazy příznaků]
     M --> R[Paměť nebo MMIO callback]
     B --> W
     IO --> W

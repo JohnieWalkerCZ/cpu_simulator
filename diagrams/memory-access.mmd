@@ -1,0 +1,27 @@
+flowchart TB
+    A[Adresa z mikrooperace] --> IO{Spadá do MMIO nebo portu?}
+    IO -->|ano| P[Obsluha periferie<br/>on_read / on_write]
+    IO -->|ne| AL{Kontrola zarovnání zapnutá<br/>a víceprvkový přístup?}
+    AL -->|nezarovnáno| EX[Výjimka: chyba zarovnání]
+    AL -->|ok| MMU{MMU zapnutá?}
+    MMU -->|ano| TLB{TLB zásah?}
+    TLB -->|ano| PHYS[Fyzická adresa]
+    TLB -->|ne| PT[Tabulka stránek<br/>oprávnění R / W / X] --> PHYS
+    MMU -->|ne| PHYS
+    PHYS --> SEG[Kontrola segmentu<br/>R / W / X]
+    SEG -->|porušení| FAULT[Memory Protection Fault]
+    SEG -->|ok| CACHE{Cache zapnutá?}
+    CACHE -->|ano| HM[Zásah nebo minutí<br/>latence, statistiky]
+    CACHE -->|ne| PAGES[Líně alokované stránky]
+    HM --> PAGES
+    PAGES --> V[Hodnota nebo zápis]
+    P --> V
+
+    classDef cpu fill:#e1f5fe,stroke:#01579b,stroke-width:2px;
+    classDef decision fill:#fff3e0,stroke:#e65100,stroke-width:2px;
+    classDef memory fill:#e8f5e9,stroke:#2e7d32,stroke-width:2px;
+    classDef error fill:#ffebee,stroke:#b71c1c,stroke-width:2px;
+    class A cpu;
+    class IO,AL,MMU,TLB,CACHE decision;
+    class PHYS,PT,SEG,HM,PAGES,V,P memory;
+    class EX,FAULT error;

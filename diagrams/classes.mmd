@@ -6,6 +6,7 @@ classDiagram
         +vector~RegisterDef~ registers
         +vector~MemorySegmentDef~ memory_segments
         +vector~ALUOp~ alu_ops
+        +vector~FlagDef~ alu_flags
         +vector~Instruction~ instructions
         +vector~PeripheralDef~ peripherals
         +from_json(json) Config
@@ -22,6 +23,10 @@ classDiagram
         +load_program(code, word_t address)
         +step()
         +step_uop()
+        +run(max_cycles)
+        +reset()
+        +take_snapshot() Snapshot
+        +restore_snapshot(snapshot)
         +trigger_interrupt(id)
     }
 
@@ -53,6 +58,7 @@ classDiagram
         -vector~MemorySegmentDef~ segments_
         -vector~MMIORegion~ io_regions_
         -vector~MMIORegion~ port_regions_
+        -tlb_ / cache_ (optional)
         +read(word_t address, is_execute, width) word_t
         +write(word_t address, value, width)
         +map_io_region(word_t start, word_t end, r_cb, w_cb)
@@ -85,7 +91,15 @@ classDiagram
         -bool pc_modified_
         -bool interrupt_pending_
         -int current_execution_cycles_
+        -int stall_cycles_
+        -ExecutionStats stats_
+        -deque~ExecutionTraceEntry~ trace_
         +step_uop()
+        +get_stats() ExecutionStats
+        +get_trace() deque
+        +take_snapshot() ExecutorSnapshot
+        +restore_snapshot(snapshot)
+        +set_watchpoint_callback(cb)
         +get_current_execution_cycles() int
         -perform_uop(uop)
         -resolve_operand(arg) word_t
@@ -145,6 +159,35 @@ classDiagram
         ADDITIVE
     }
 
+    class FlagDef {
+        +string name
+        +int bit
+        +string type
+        +string expression
+    }
+    note for FlagDef "expression may use a, b, c, res, max_val; an ALUOp updates the flag only if its flag_rules list it"
+
+    class ExecutionStats {
+        +uint64 instructions
+        +uint64 micro_ops
+        +uint64 instruction_fetches
+        +uint64 memory_reads
+        +uint64 memory_writes
+        +uint64 pipeline_stalls
+        +uint64 pipeline_flushes
+        +map instruction_counts
+    }
+
+    class ExecutionHistory {
+        -vector~Snapshot~ states_
+        -size_t cursor_
+        +record(cpu)
+        +seek(cpu, index)
+        +step_back(cpu) bool
+        +at_live() bool
+    }
+    note for ExecutionHistory "the GUI keeps the last 1000 states: registers, memory, executor and peripherals"
+
     CPU o-- Config : references
     CPU *-- RegisterFile : contains
     CPU *-- Memory : contains
@@ -160,3 +203,6 @@ classDiagram
     Config o-- Instruction : contains
     Config o-- MemorySegmentDef : contains
     Config o-- PeripheralDef : contains
+    Config o-- FlagDef : contains
+    Executor *-- ExecutionStats : contains
+    ExecutionHistory o-- CPU : records and restores
