@@ -6,18 +6,29 @@ flowchart TD
     Editor -->|save JSON / launch| JSON
     Assembler -->|program bytes| CPU
     CPU --> Registers[RegisterFile: physical registers and aliases]
-    CPU --> Memory[Memory: segments, Harvard or unified spaces, MMIO]
-    CPU --> ALU[ALU: expressions and programs]
+    CPU --> Memory[Memory: segments, Harvard or unified spaces, MMU, TLB, cache, MMIO]
+    CPU --> ALU[ALU: expressions, programs, flag expressions]
     CPU --> Executor[Executor and Decoder]
     CPU --> Peripherals[Declarative peripherals]
     Executor --> Registers
     Executor --> Memory
     Executor --> ALU
+    Executor --> Stats[ExecutionStats and trace]
     Memory <-->|read / write hooks| Peripherals
     Peripherals -->|interrupt request| Executor
     UI[Simulator GUI] -->|controls and inspection| CPU
     UI --> Assembler
+    UI --> History[ExecutionHistory: snapshots, step back, timeline]
+    History -->|restore snapshot| CPU
+    Stats --> UI
     Worker[CPU worker thread] -->|step instruction under mutex| CPU
     UI -.->|shared CPU mutex| Worker
     CPU -->|each step_uop| Executor
     CPU -->|tick after each step_uop| Peripherals
+    I18n[I18n: Czech / English tables] -.-> UI
+    I18n -.-> Editor
+    Tour[Guided tour] -.-> UI
+    Tour -.-> Editor
+    Validate[cpu_validate: headless run, trace, compare] --> CPU
+    Validate --> Assembler
+    Grade[cpu_grade: autograder] -->|runs submissions| Validate

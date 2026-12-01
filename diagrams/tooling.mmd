@@ -1,0 +1,21 @@
+flowchart LR
+    CFG[JSON konfigurace] --> VAL[cpu_validate<br/>assembler + běh bez grafiky]
+    ASM[Program .asm] --> VAL
+    VAL -->|--expect REGISTR=HODNOTA| CHK{Shoda?}
+    CHK -->|ne| FAIL[Nenulový návratový kód]
+    CHK -->|ano| OK[Výsledek a statistiky]
+    VAL -->|--trace| TR[Záznam vykonávání JSON]
+    TR --> CMP[cpu_validate --compare<br/>první rozdíl mezi dvěma záznamy]
+    VAL --> BENCH[benchmarks/run_benchmarks.py<br/>cykly a CPI podle konfigurace a latence]
+    ASSIGN[Zadání JSON<br/>testy + zamčené části] --> GRADE[cpu_grade<br/>studentské programy]
+    SUB[Složky studentů] --> GRADE
+    GRADE --> VAL
+    GRADE --> CSV[Hodnocení grades.csv]
+    ASSIGN -.->|režim zadání| EDITOR[Konfigurátor<br/>zamkne část konfigurace]
+
+    classDef input fill:#eceff1,stroke:#37474f,stroke-width:2px;
+    classDef tool fill:#e1f5fe,stroke:#01579b,stroke-width:2px;
+    classDef out fill:#e8f5e9,stroke:#2e7d32,stroke-width:2px;
+    class CFG,ASM,ASSIGN,SUB input;
+    class VAL,CMP,BENCH,GRADE,EDITOR tool;
+    class OK,TR,CSV,FAIL out;

@@ -81,11 +81,9 @@ ctest --test-dir build --output-on-failure
 
 ## Diagramy
 
-Zdrojové diagramy ve formátu Mermaid jsou ve složce `diagrams/`. PNG lze vygenerovat pomocí Mermaid CLI:
+Zdrojové diagramy ve formátu Mermaid jsou ve složce `diagrams/`: celkový přehled (`complete`), třídy, automat řadiče, mikrooperace a české diagramy jednotlivých témat (datová cesta, přístup do paměti, přerušení, MMIO, okna a vlákna GUI, nástroje `cpu_validate` / `cpu_grade`, přenos konfigurace ve webové verzi). PNG lze vygenerovat pomocí Mermaid CLI (PNG se v repozitáři neukládají):
 
 ```bash
 npm install -g @mermaid-js/mermaid-cli
-cd diagrams
-chmod +x generate_images.sh
-./generate_images.sh
+./diagrams/generate_images.sh
 ```

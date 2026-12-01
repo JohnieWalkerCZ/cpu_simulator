@@ -1,12 +1,17 @@
 flowchart TD
-    Start([Executor::perform_uop]) --> Action{action}
+    Start([Executor::perform_uop]) --> Count[Count the micro-op]
+    Count --> Priv{Micro-op marked privileged while in user mode?}
+    Priv -->|yes| Fault[Privilege Fault]
+    Priv -->|no| Action{action}
     Action -->|copy| Copy[Resolve source and write destination]
-    Action -->|alu| ALU[Resolve operands; execute configured expression or program; write result and optional flags]
+    Action -->|alu| ALU[Resolve operands; execute configured expression or program; write result and, with update_flags, the flags its flag rules and flag expressions give]
     Action -->|mem_read| Read[Resolve address; read memory or MMIO; write destination]
     Action -->|mem_write| Write[Resolve address and data; write memory or MMIO]
+    Action -->|atomic_cas| Cas[Compare memory with expected value; write desired value if equal]
     Action -->|port_read / port_write| Port[Read or write separate port space]
     Action -->|coproc_read / coproc_write| Coproc[Read or write coprocessor register]
-    Action -->|branch| Branch[Evaluate condition; if true set PC and mark it modified]
+    Action -->|branch| Branch[Test the flag condition by flag name or type; if true set PC and mark it modified]
     Action -->|halt| Halt[Set halted flag]
-    Read & Write --> Memory[Memory checks access and dispatches mapped MMIO]
+    Read & Write & Cas --> Memory[Memory checks access, translates through MMU and TLB, goes through the cache, dispatches mapped MMIO]
+    Memory --> Watch[Watchpoint callback for the debugger]
     Memory --> Hooks[Peripheral read or write hook]
