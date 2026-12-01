@@ -62,14 +62,14 @@ src/validation_runner.cpp  Headless runner and trace compare (cpu_validate)
 src/grader.cpp         Autograder (cpu_grade)
 tests/                 Core, configurator, i18n and launcher tests
 validation/            Programs and configs used by the CTest validation
-benchmarks/            Benchmark programs and run_benchmarks.py
+benchmarks/            Benchmark programs and run_benchmarks.py (README.cs.md: Czech)
 examples/              Example assignment for the autograder, sample programs
 web/                   Start page and HTML shell of the browser build
 .github/workflows/     build.yml (Linux/Windows/macOS CI), pages.yml (GitHub Pages)
 docs/                  Tutorial, configurator guide, workflow, autograder, comparison
 README.cs.md           Czech overview
 CONFIGURATION.md       Configuration reference (CONFIGURATION.cs.md: Czech overview)
-VALIDATION.md          Reproducible simulator validation
+VALIDATION.md          Reproducible simulator validation (VALIDATION.cs.md: Czech)
 PROCESSOR_FEATURES.md  Implemented and planned simulator features (Czech)
 run_tests.sh, run_validation.sh, run_demo.sh   Shortcuts for ctest, validation, one traced run
 ```
@@ -92,7 +92,7 @@ For a single trace-producing run:
 ./run_demo.sh
 ```
 
-See [VALIDATION.md](VALIDATION.md) for the methodology, observed results,
+See [VALIDATION.md](VALIDATION.md) ([česky](VALIDATION.cs.md)) for the methodology, observed results,
 scope comparison, and model limitations.
 
 Also headless:
@@ -101,7 +101,7 @@ Also headless:
   difference between two execution traces (see VALIDATION.md).
 * `python3 benchmarks/run_benchmarks.py` runs the same programs on several
   configurations and latency modes and writes cycle/CPI tables
-  ([benchmarks/README.md](benchmarks/README.md)).
+  ([benchmarks/README.md](benchmarks/README.md), [česky](benchmarks/README.cs.md)).
 * `cpu_grade assignment.json submissions/` grades student programs against
   an assignment's tests ([docs/autograder.md](docs/autograder.md)).
 
