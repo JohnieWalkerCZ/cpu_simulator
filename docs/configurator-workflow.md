@@ -10,7 +10,7 @@ On **Memory**, choose unified or separate instruction and data memory, byte orde
 
 ## 2. ALU and instructions
 
-On **ALU**, define flags and operations. An operation can use an expression or a program; its latency sets its cycle count. Inputs `a`, `b` and `c` are supplied by the instruction's ALU micro-operation arguments.
+On **ALU**, define flags and operations. An operation can use an expression or a program; its latency sets its cycle count. Inputs `a`, `b` and `c` are supplied by the instruction's ALU micro-operation arguments. To add your own flag (for example parity), use **+ Add flag**, give it an Expression such as `(res & 1) == 0`, list it in the Flag rules of the operations that should update it (`P = x`) and test it in a `branch` micro-operation; see [Custom flags](configurator-guide.md#custom-flags).
 
 On **Instructions**, add an instruction, set its opcode and encoding, and add micro-operations. The editor synchronizes the opcode with the first encoding element. After selecting an action, choose its arguments, registers and operands; literal and custom values have their own options. Changing an action removes arguments that do not belong to the new action.
 

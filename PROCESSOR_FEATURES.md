@@ -17,6 +17,7 @@ měly být volitelné v konfiguraci JSON.
 | ALU | Výrazově definované operace | ALU operace se zapisují jako matematické a bitové výrazy v JSON. |
 | ALU | Parser výrazů | Výrazy se tokenizují a vyhodnocují pomocí parseru a RPN reprezentace. |
 | ALU | Stavové příznaky | Podporovány jsou například příznaky nulového výsledku, záporného výsledku, carry a overflow. |
+| ALU | Vlastní příznaky výrazem | Příznak může mít jednořádkový výraz nad `a`, `b`, `c`, `res`, `max_val` (např. parita); podmínka skoku ho najde podle jména nebo typu. |
 | Instrukce | Dekódování instrukcí | Instrukce mohou mít konfigurovatelné opcode, registry, immediate hodnoty a různé délky. |
 | Instrukce | Immediate hodnoty | Assembler podporuje desetinné, hexadecimální (`0x`) a binární (`0b`) hodnoty. |
 | Instrukce | Mikroprogramování | Instrukce se vykonávají pomocí mikrooperací jako `copy`, `alu`, `mem_read`, `mem_write`, `branch` a `halt`. |
@@ -36,13 +37,20 @@ měly být volitelné v konfiguraci JSON.
 | Assembler | Víceprůchodový assembler | Podporuje labely, `.equ`, `.db`, `.dw`, `.byte`, `.word`, `.ascii` a `.string`. |
 | Assembler | Živé sestavování | Grafické rozhraní umožňuje upravovat a znovu sestavovat program za běhu. |
 | GUI | Řízení běhu | K dispozici jsou `RUN`, `PAUSE`, `RESET`, `STEP INST`, `STEP UOP` a nastavení rychlosti. |
-| GUI | Systémové schéma | Zobrazuje registry, ALU, paměť, řídicí jednotku, sběrnice a periferie. |
+| GUI | Systémové schéma | Blokové schéma registrů, ALU, paměti, řídicí jednotky, sběrnic a periferií; aktivní cesta se rozsvítí a postupně doznívá, přiblížení a posun, legenda. |
+| GUI | Čeština a angličtina | Celé rozhraní (simulátor, konfigurátor, diagnostika) lze za běhu přepnout mezi češtinou a angličtinou. |
+| GUI | Prohlídka aplikace | Průvodce okny simulátoru a kartami konfigurátoru (česky i anglicky); přeskočení se pamatuje, jde spustit znovu. |
+| GUI | Jedno okno od každého programu | Spuštění simulátoru z konfigurátoru (a naopak) nahradí předchozí okno stejného typu; neuložené změny konfigurátoru vyvolají varování. |
+| Web | Verze pro prohlížeč | Simulátor i konfigurátor se kompilují do WebAssembly (Emscripten), běží ve statickém hostingu a předávají si konfiguraci přes localStorage. |
 | GUI | Zobrazení registrů a paměti | Registry lze zobrazit hexadecimálně, desítkově i bitově; paměť má prohlížeč a zvýraznění PC. |
 | Debugging | Breakpointy | V programovém pohledu lze nastavit breakpoint na adrese instrukce. |
 | Debugging | Krokování zpět | Snapshoty registrů, paměti, executoru a periferií umožňují návrat až o 1000 kroků. |
 | Debugging | Watchpointy | Lze sledovat čtení a zápisy na zadanou adresu a při zásahu zastavit běh. |
 | Debugging | Execution trace | Uchovává se omezená historie posledních hodinových cyklů s PC, stavem a mikrooperací. |
-| Statistiky | Statistiky vykonávání | GUI zobrazuje počet instrukcí, mikrooperací, čtení a zápisů do paměti a celkový počet cyklů. |
+| Statistiky | Statistiky vykonávání | GUI zobrazuje počet instrukcí, mikrooperací, čtení a zápisů do paměti, CPI a celkový počet cyklů. |
+| Ověřování | Porovnání trace | `cpu_validate --compare` najde první rozdíl mezi dvěma záznamy vykonávání (po krocích i po instrukcích). |
+| Ověřování | Benchmarky | `benchmarks/run_benchmarks.py` spouští stejné programy na více konfiguracích a režimech latence a vypisuje tabulky cyklů a CPI. |
+| Výuka | Autograder a režim zadání | `cpu_grade` hodnotí studentské programy podle zadání v JSON; šablona zadání může v konfigurátoru zamknout část konfigurace. |
 | Testování | Automatické testy | Každý hlavní subsystém má testy spouštěné přes CTest. |
 
 ## Doporučená nová rozšíření

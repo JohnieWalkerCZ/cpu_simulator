@@ -30,19 +30,19 @@ Instrukce je dána **kódováním** (co znamenají jednotlivé bity) a **mikrok�
 ## Krok 1: začněte od `tiny4`
 
 1. V horní liště klikněte na předvolbu **tiny4**.
-2. Klikněte na **Save As** a uložte jako `my_cpu.json`.
+2. Klikněte na **Uložit jako** a uložte jako `my_cpu.json`.
 
-`tiny4` má dva 4bitové registry `A` a `B`, čítač instrukcí `PC`, registr `FLAGS` a tři instrukce: `MOV`, `ADD`, `HLT`. Na záložce **Instructions** vyberte `ADD`. Kódování je `1, dest, src`: operační kód 1 a dvě pole pro registry. Jediná mikrooperace je krok `alu`: spočítej `ADD_OP` z `@dest` a `@src`, výsledek ulož do `@dest` a aktualizuj příznaky. `@dest` a `@src` znamenají „registr, který instrukce uvádí“.
+`tiny4` má dva 4bitové registry `A` a `B`, čítač instrukcí `PC`, registr `FLAGS` a tři instrukce: `MOV`, `ADD`, `HLT`. Na záložce **Instrukce** vyberte `ADD`. Kódování je `1, dest, src`: operační kód 1 a dvě pole pro registry. Jediná mikrooperace je krok `alu`: spočítej `ADD_OP` z `@dest` a `@src`, výsledek ulož do `@dest` a aktualizuj příznaky. `@dest` a `@src` znamenají „registr, který instrukce uvádí“.
 
 ## Krok 2: rozšíření na 8 bitů
 
-1. Záložka **System**: název `Mini8`, šířka datové sběrnice `8`, šířka adresní sběrnice `8`.
-2. Záložka **Memory**: velikost paměti `256`. Seznam segmentů nechte prázdný: vznikne jedna plochá oblast pro čtení, zápis i spouštění.
-3. Záložka **Registers**: šířku `A`, `B`, `PC` a `FLAGS` nastavte na `8`.
+1. Záložka **Systém**: název `Mini8`, šířka datové sběrnice `8`, šířka adresní sběrnice `8`.
+2. Záložka **Paměť**: velikost paměti `256`. Seznam segmentů nechte prázdný: vznikne jedna plochá oblast pro čtení, zápis i spouštění.
+3. Záložka **Registry**: šířku `A`, `B`, `PC` a `FLAGS` nastavte na `8`.
 
 ## Krok 3: přidejte registr C
 
-Na záložce **Registers** klikněte na **+ Add register** a vytvořte univerzální registr `C`, šířka `8`, počáteční hodnota `0`.
+Na záložce **Registry** klikněte na **+ Přidat registr** a vytvořte univerzální registr `C`, šířka `8`, počáteční hodnota `0`.
 
 Proč `C`? Program níže odpočítává v `C` a přitom přičítá `B` do `A`.
 
@@ -57,7 +57,7 @@ Nic neměníte. Všimněte si, že `SUB_OP` nastaví `Z`, když je výsledek nul
 
 ## Krok 5: přidejte čtyři instrukce
 
-Na záložce **Instructions** čtyřikrát klikněte na **+ Add instruction**. Editor každé přidělí první volný operační kód (2, 3, 4, 5). Nastavte je takto. Kroky přidáte tlačítkem **+ Add micro-op**.
+Na záložce **Instrukce** čtyřikrát klikněte na **+ Přidat instrukci**. Editor každé přidělí první volný operační kód (2, 3, 4, 5). Nastavte je takto. Kroky přidáte tlačítkem **+ Přidat mikrooperaci**.
 
 | Název | Kódování | Mikrooperace |
 | --- | --- | --- |
@@ -72,11 +72,11 @@ Náhled pod instrukcí ukazuje její zápis v assembleru, např. `LDI dest, imm8
 
 ## Krok 6: kontrola a spuštění
 
-Otevřete záložku **Problems**. Musí být prázdná. Pokud ne, klikněte na problém a skočíte na pole. Potom klikněte na **Launch Simulator** (nejdřív uloží).
+Otevřete záložku **Problémy**. Musí být prázdná. Pokud ne, klikněte na problém a skočíte na pole. Potom klikněte na **Spustit simulátor** (nejdřív uloží).
 
 ## Krok 7: spuštění programu
 
-V simulátoru otevřete okno **Live Assembler**, vložte program a klikněte na **Assemble & Load Program**:
+V simulátoru otevřete okno **Assembler**, vložte program a klikněte na **Přeložit a načíst program**:
 
 ```asm
 LDI A, 0        ; A = 0 (součet)
@@ -89,18 +89,18 @@ JNZ loop        ; opakuj, dokud C není 0
 HLT
 ```
 
-**STEP INST** provede jednu instrukci, **STEP UOP** jednu mikrooperaci, **RUN** spustí vše. V okně **Register File** uvidíte `A`: 0, 5, 10, 15 a `C`: 3, 2, 1, 0. Program skončí po 13 instrukcích (3 přípravné, 3 průchody smyčkou po 3 instrukcích, 1 zastavení) s hodnotou `A = 15`.
+**KROK INSTR.** provede jednu instrukci, **KROK MIKROOP.** jednu mikrooperaci, **SPUSTIT** spustí vše. V okně **Registry** uvidíte `A`: 0, 5, 10, 15 a `C`: 3, 2, 1, 0. Program skončí po 13 instrukcích (3 přípravné, 3 průchody smyčkou po 3 instrukcích, 1 zastavení) s hodnotou `A = 15`.
 
 Co si všimnout:
 
-- Assembler přeložil `loop` na adresu 9: před ním jsou tři 3bajtové instrukce `LDI`. Bajty uvidíte v **Memory Explorer**.
+- Assembler přeložil `loop` na adresu 9: před ním jsou tři 3bajtové instrukce `LDI`. Bajty uvidíte v **Paměť**.
 - `LDI` má 3 bajty a `ADD` 2. Pole registru je tak široké, aby se vešlo 5 registrů (3 bity), takže `LDI` má `8 + 3 + 8 = 19` bitů.
 - Po `HLT` je v `FLAGS` hodnota `1`: bit 0 je `Z`, nastavený posledním `SUBI`.
 
 ## Úkoly
 
 1. **Násobička.** Na záložce **ALU** přidejte operaci `MUL_OP`, výraz `a * b`, kód `2`. Přidejte instrukci `MUL` (`6, dest, src`), jejíž krok `alu` ji používá. `LDI A, 6` / `LDI B, 7` / `MUL A, B` / `HLT` nechá v `A` hodnotu `42`. (Ověřuje test.)
-2. **Spočítejte cenu.** Nastavte `MUL_OP` latenci `3` a porovnejte počítadlo **Total Cycles** v Control Tower u násobičky a u smyčky. Režimy latence jsou v [popisu konfigurace](../CONFIGURATION.cs.md).
+2. **Spočítejte cenu.** Nastavte `MUL_OP` latenci `3` a porovnejte počítadlo **Cyklů celkem** v okně Řízení u násobičky a u smyčky. Režimy latence jsou v [popisu konfigurace](../CONFIGURATION.cs.md).
 3. **Hledání chyby.** U `JNZ` změňte podmínku na `Z`. Odhadněte, co program udělá, a spusťte ho.
 4. **Ochrana paměti.** Přidejte segmenty: ROM jen pro čtení a spouštění (`R`, `X`) na `0x00-0x7F` a RAM (`R`, `W`) na `0x80-0xFF`. Co se stane při zápisu do ROM? (Nejdřív potřebujete instrukci pro zápis, viz `STORE` v `configs/8bit.json`.)
 5. **Dál.** Otevřete `configs/8bit.json` a přečtěte si, jak jsou definovány `CALL`, `RET`, zásobník a periferie UART.

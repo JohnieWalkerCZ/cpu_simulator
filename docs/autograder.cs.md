@@ -63,7 +63,7 @@ zámku musí zůstat jako v šabloně, jinak student nedostane žádné body a v
 změněnou cestu, např. `changed a locked part of the CPU:
 /alu/operations/0/latency`.
 
-V `cpu_configurator` se u takové šablony zobrazí banner **ASSIGNMENT MODE**
+V `cpu_configurator` se u takové šablony zobrazí banner **REŽIM ZADÁNÍ**
 s poznámkou a povolenými částmi a každá změna zamčené části se objeví
 v záložce Problems. Rozhoduje ale kontrola autograderu proti vaší šabloně.
 

@@ -19,11 +19,13 @@ Bez argumentu se otevře nová šablona. Cesta jako argument otevře existujíc�
 
 ## Soubor a hlavní panel
 
-- **New** vytvoří šablonu; tlačítka předloh načtou dodané konfigurace.
-- **Open** otevře soubor; pod ním jsou dostupné poslední soubory.
-- **Save** uloží dokument, **Save As** uloží pod jinou cestou a **Export JSON** exportuje platnou konfiguraci.
-- **Launch Simulator** uloží konfiguraci a spustí simulátor. Cíl `cpu_sim` musí být sestaven vedle konfigurátoru. V simulátoru otevře konfiguraci zpět tlačítko **Edit in Configurator**.
-- **Undo** a **Redo** vracejí a opakují změny, maximálně 50 kroků. Mazání a opuštění neuložených změn vyžadují potvrzení.
+- **Nový** vytvoří šablonu; tlačítka předloh načtou dodané konfigurace.
+- **Otevřít** otevře soubor; pod ním jsou dostupné poslední soubory.
+- **Uložit** uloží dokument, **Uložit jako** uloží pod jinou cestou a **Exportovat JSON** exportuje platnou konfiguraci.
+- **Spustit simulátor** uloží konfiguraci a spustí simulátor. Cíl `cpu_sim` musí být sestaven vedle konfigurátoru. V simulátoru otevře konfiguraci zpět tlačítko **Upravit v konfigurátoru**.
+- **Zpět** a **Znovu** vracejí a opakují změny, maximálně 50 kroků. Mazání a opuštění neuložených změn vyžadují potvrzení.
+- **Prohlídka** znovu spustí průvodce konfigurátorem (při první návštěvě se spustí sama; přeskočení se pamatuje).
+- Vpravo na liště jsou volby **Motiv**, **Jazyk** (čeština / angličtina, platí pro celou aplikaci) a **Měřítko UI**.
 
 | Zkratka | Akce |
 | --- | --- |
@@ -36,14 +38,14 @@ Zkratky se nespouštějí při úpravě textového pole. Měřítko rozhraní lz
 
 ## Karty
 
-- **System**: název a šířky sběrnic.
-- **Registers**: fyzické registry a jejich podregistry. Barevný přehled bitů ukazuje obsazení i překryvy. Seznam lze filtrovat a položky duplikovat.
-- **Memory**: architektura paměti, pořadí bajtů a segmenty s oprávněními.
-- **ALU**: příznaky a operace definované výrazem nebo programem; operace mají vlastní latenci.
-- **Instructions**: instrukce, jejich kódování a mikrooperace. Náhled ukazuje assemblerový tvar, operandy a výslednou latenci.
-- **Problems**: diagnostika celé konfigurace. Kliknutí na problém přejde na příslušnou položku.
-- **Peripherals**: periferie, registry, stav a chování při čtení, zápisu a tiku.
-- **JSON**: přímá úprava dokumentu. **Apply JSON** použije text; **Reload from document** obnoví text z aktuálního dokumentu.
+- **Systém**: název a šířky sběrnic.
+- **Registry**: fyzické registry a jejich podregistry. Barevný přehled bitů ukazuje obsazení i překryvy. Seznam lze filtrovat a položky duplikovat.
+- **Paměť**: architektura paměti, pořadí bajtů a segmenty s oprávněními.
+- **ALU**: příznaky a operace definované výrazem nebo programem; operace mají vlastní latenci. Příznak může mít vlastní výraz (viz [Vlastní příznaky](#vlastní-příznaky)). **+ Přidat příznak** vybere první volný bit a nepoužité jméno.
+- **Instrukce**: instrukce, jejich kódování a mikrooperace. Náhled ukazuje assemblerový tvar, operandy a výslednou latenci.
+- **Problémy**: diagnostika celé konfigurace. Kliknutí na problém přejde na příslušnou položku.
+- **Periferie**: periferie, registry, stav a chování při čtení, zápisu a tiku.
+- **JSON**: přímá úprava dokumentu. **Použít JSON** použije text; **Načíst znovu z dokumentu** obnoví text z aktuálního dokumentu.
 
 U složitějších polí zobrazí symbol `(?)` krátkou nápovědu. Stavový řádek shrnuje platnost konfigurace. Export a spuštění simulátoru jsou při neplatné konfiguraci zablokované.
 
@@ -51,7 +53,7 @@ Uložením se JSON znovu naformátuje s odsazením dvou mezer; pořadí klíčů
 
 ## Vlastní příznaky
 
-Kromě vestavěných pravidel (`result_zero`, `result_negative`, `carry_add`, `carry_sub`, `overflow_add`, `overflow_sub`) lze příznak definovat výrazem. Na záložce **ALU** přidejte příznak a vyplňte **Expression**; v JSON je to klíč `expression` u příznaku:
+Kromě vestavěných pravidel (`result_zero`, `result_negative`, `carry_add`, `carry_sub`, `overflow_add`, `overflow_sub`) lze příznak definovat výrazem. Na záložce **ALU** přidejte příznak a vyplňte **Výraz**; v JSON je to klíč `expression` u příznaku:
 
 ```json
 "alu": {
@@ -70,5 +72,5 @@ Kromě vestavěných pravidel (`result_zero`, `result_negative`, `carry_add`, `c
 
 - Výraz smí používat `a`, `b`, `c` (vstupy ALU), `res` (výsledek) a `max_val` (samé jedničky v šířce operandu), čísla a operátory `+ - * / & | ^ ~ << >> == != < <= > >= && || !`. Příznak se nastaví, když je výraz nenulový.
 - Operace mění příznak jen tehdy, když ho uvádí v `flag_rules`. Pokud má příznak vlastní výraz, hodnota pravidla se ignoruje (`"x"` výše je zástupná). Hodnotou pravidla může být i výraz, takže jeden příznak lze v každé operaci počítat jinak.
-- Příznak je jeden bit registru s rolí `status_flags`, takže `bit` se musí vejít do jeho šířky a nesmí se opakovat. Neznámé jméno ve výrazu udělá konfiguraci neplatnou (viz **Problems**).
+- Příznak je jeden bit registru s rolí `status_flags`, takže `bit` se musí vejít do jeho šířky a nesmí se opakovat. Neznámé jméno ve výrazu udělá konfiguraci neplatnou (viz **Problémy**).
 - Skok může testovat libovolný příznak podle `name` nebo `type`, s `!` pro negaci: `"condition": "G"`, `"condition": "!parity"`.
