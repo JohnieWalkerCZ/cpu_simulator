@@ -19,7 +19,9 @@
 #include "i18n/cs_all.hpp"
 #include "imgui.h"
 #include "tour_progress.hpp"
-#include "web_platform.hpp"
+#ifdef __EMSCRIPTEN__
+#include "web_platform.hpp" // browser storage; elsewhere SDL.h stays out (it renames main)
+#endif
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
