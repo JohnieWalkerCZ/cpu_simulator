@@ -1,5 +1,7 @@
 # Reproducible simulator validation
 
+[Česky](VALIDATION.cs.md)
+
 ## Research question and claims
 
 **Research question:** Can one simulation engine execute several processor

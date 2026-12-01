@@ -15,7 +15,7 @@ Datově řízené prostředí v C++ pro návrh a simulaci vlastních procesorov�
 - Grafický simulátor se systémovým schématem sběrnic, assembler a editor konfigurací; vlastní příznaky ALU zadané výrazem (např. parita).
 - Celé rozhraní česky i anglicky (přepínač **Jazyk**) a průvodce aplikací (**Prohlídka**).
 - Verze pro prohlížeč (WebAssembly): simulátor i editor běží bez instalace ze statického hostingu.
-- Výuka a ověřování: automatický hodnotitel studentských programů (`cpu_grade`), porovnání záznamů vykonávání, benchmarky a režim zadání, který zamkne část konfigurace.
+- Výuka a ověřování: automatický hodnotitel studentských programů (`cpu_grade`, [návod](docs/autograder.cs.md)), porovnání záznamů vykonávání ([VALIDATION.cs.md](VALIDATION.cs.md)), [benchmarky](benchmarks/README.cs.md) a režim zadání, který zamkne část konfigurace.
 
 ## Požadavky a sestavení
 
@@ -26,7 +26,7 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 ```
 
-Hlavní programy `cpu_sim` a `cpu_configurator` se vytvoří ve výstupním adresáři sestavení; vedle nich `cpu_validate` (běh bez grafiky a porovnání záznamů, [VALIDATION.md](VALIDATION.md)) a `cpu_grade` (hodnotitel, [docs/autograder.cs.md](docs/autograder.cs.md)). Konkrétní umístění závisí na generátoru CMake.
+Hlavní programy `cpu_sim` a `cpu_configurator` se vytvoří ve výstupním adresáři sestavení; vedle nich `cpu_validate` (běh bez grafiky a porovnání záznamů, [VALIDATION.cs.md](VALIDATION.cs.md)) a `cpu_grade` (hodnotitel, [docs/autograder.cs.md](docs/autograder.cs.md)). Konkrétní umístění závisí na generátoru CMake.
 
 ### Verze pro prohlížeč
 

@@ -1,5 +1,7 @@
 # Benchmarks
 
+[Česky](README.cs.md)
+
 Same algorithms on several shipped configurations and in every latency mode.
 
 ```bash
