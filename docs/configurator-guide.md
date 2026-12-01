@@ -22,6 +22,8 @@ Without an argument, the editor opens a new template. Pass a path to open an exi
 - **Save** saves the document, **Save As** uses another path, and **Export JSON** exports a valid configuration.
 - **Launch Simulator** saves the configuration and starts the simulator. Build `cpu_sim` alongside the configurator first. The simulator's **Edit in Configurator** button opens the configuration again.
 - **Undo** and **Redo** reverse or repeat up to 50 edits. Deletion and leaving unsaved changes require confirmation.
+- **Tour** replays the guided tour of the configurator (it also starts by itself on the first visit; skipping is remembered).
+- **Theme**, **Language** (English / Czech, applies to the whole application) and **UI scale** are on the right of the toolbar.
 
 | Shortcut | Action |
 | --- | --- |
@@ -37,7 +39,7 @@ Shortcuts do not fire while editing a text field. The toolbar controls the UI sc
 - **System**: name and bus widths.
 - **Registers**: physical registers and sub-registers. A colored bit display shows usage and overlaps. The list supports filtering and duplication.
 - **Memory**: memory architecture, byte order and segments with permissions.
-- **ALU**: flags and operations defined by expressions or programs; operations have their own latency.
+- **ALU**: flags and operations defined by expressions or programs; operations have their own latency. A flag can have its own expression (see [Custom flags](#custom-flags)). **+ Add flag** picks the first free bit and an unused name.
 - **Instructions**: instructions, encoding and micro-operations. The preview shows the assembly form, operands and effective latency.
 - **Problems**: diagnostics for the whole configuration. Click a problem to navigate to its item.
 - **Peripherals**: peripherals, registers, state and read, write and tick behavior.

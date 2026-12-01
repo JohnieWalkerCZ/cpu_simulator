@@ -42,11 +42,11 @@ Definice registru může také obsahovat `is_coproc`, `coproc_id` a `coproc_reg_
 
 ## 4. ALU a příznaky
 
-`alu.flags` definuje příznaky ve stavovém registru `$FLAGS`. Příznak má `name`, index bitu `bit` (číslováno od nuly) a volitelný `type` nebo `expression`.
+`alu.flags` definuje příznaky ve stavovém registru `$FLAGS`. Příznak má `name`, index bitu `bit` (číslováno od nuly) a volitelný `type` (štítek, např. `zero`, `parity`; podmínka skoku může příznak označit jménem i typem) nebo `expression`. `expression` je jednořádkový výraz, který dává hodnotu příznaku (nenulový = nastaven); smí používat `a`, `b`, `c`, `res` a `max_val` a stejné operátory jako výrazy ALU. Např. `(res & 1) == 0` (parita) nebo `res > a`. Příznak mění jen operace, která ho uvádí ve `flag_rules` (hodnota pravidla se pak ignoruje, např. `"P": "x"`). Neznámé jméno ve výrazu udělá konfiguraci neplatnou. Úplný příklad: [Vlastní příznaky](docs/configurator-guide.cs.md#vlastní-příznaky).
 
 `alu.operations` obsahuje operace ALU. Každá operace má `name` a buď `expression`, nebo `program`; může mít také `code`, `flag_rules` a `latency` (počet taktů, výchozí hodnota 1). Výraz pracuje s operandy `a`, `b`, `c`; výsledek se použije v šířce určené výstupem mikrooperace. Podporovány jsou aritmetické, bitové, posunové, porovnávací (`==`, `<`, …) a logické (`&&`, `||`) operátory.
 
-`flag_rules` mapuje názvy příznaků na pravidla pro konkrétní operaci: `result_zero`, `result_negative`, `carry_add`, `carry_sub`, `overflow_add`, `overflow_sub`, vlastní logický výraz používající `res`, nebo prázdný řetězec pro příznak beze změny.
+`flag_rules` mapuje názvy příznaků na pravidla pro konkrétní operaci: `result_zero`, `result_negative`, `carry_add`, `carry_sub`, `overflow_add`, `overflow_sub`, vlastní logický výraz používající `a`, `b`, `c`, `res` a `max_val`, nebo prázdný řetězec pro příznak beze změny.
 
 ### Program ALU
 
@@ -94,8 +94,10 @@ Program `cpu_configurator` lze sestavit cílem `cpu_configurator` a spustit bez 
 ./build/cpu_configurator configs/8bit.json
 ```
 
-Editor nabízí karty System, Registers, Memory, ALU, Instructions, Problems a Peripherals a také zobrazení surového JSON. Změny validuje stejnými pravidly jako simulátor; export a spuštění simulátoru jsou při neplatné konfiguraci zakázané.
+Editor nabízí karty Systém, Registry, Paměť, ALU, Instrukce, Problémy a Periferie a také zobrazení surového JSON. Změny validuje stejnými pravidly jako simulátor; export a spuštění simulátoru jsou při neplatné konfiguraci zakázané.
 
 Instrukční karta zobrazuje assemblerový tvar, kódování, mikrooperace a výslednou latenci. Průvodce mikrooperacemi ukazuje argumenty podle zvolené akce. Diagnostika uvádí problém i návrh opravy a kliknutím přejde na odpovídající položku. Periferní háčky lze editovat textově nebo blokově. Další funkce zahrnují podregistry s přehledem bitů, undo/redo (až 50 kroků), potvrzení mazání a opuštění neuložených změn, duplikování položek, klávesové zkratky a seznam posledních souborů.
+
+Ve výrazu příznaku (karta ALU) lze použít vlastní příznaky; **+ Přidat příznak** vybere první volný bit a nepoužité jméno. Tlačítko **Jazyk** přepíná celé rozhraní mezi češtinou a angličtinou a **Prohlídka** znovu spustí průvodce. Z konfigurátoru i simulátoru běží nejvýše jedno okno každého programu: nové spuštění ukončí předchozí okno stejného typu (na desktopu; má-li konfigurátor neuložené změny, první kliknutí jen varuje), v prohlížeči se použije pojmenovaná záložka.
 
 Editor ukládá JSON s odsazením dvou mezer; pořadí klíčů a zalomení řádků se mohou změnit, hodnoty dokumentu zůstávají zachovány. Při použití grafického editoru se řiďte také nápovědou u polí a validací v aplikaci.

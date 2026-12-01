@@ -26,8 +26,11 @@ Podle dostupných zdrojů je CPU Sim Java aplikace (GPLv3+), ve které lze vytvo
 | Řadič | Mikrokód s mikrooperacemi, čtyři režimy latence (dynamic, strict, bottleneck, additive), vektorová přerušení |
 | Periferie | MMIO zařízení definovaná v JSON (stav, registry, AST hooky na čtení, zápis a takt), UART, časovač, koprocesor |
 | Assembler | Víceprůchodový, štítky, `.equ`, `.db`, `.dw`, `.ascii`, `.string`; instrukce podle definice v JSON |
-| Vizualizace | Okna Control Tower, Register File, Memory Explorer, mikrokrokování (STEP UOP, STEP BACK), časová osa s návratem na libovolný z posledních 1000 stavů a zpět, schéma systému, průzkumník rámců zásobníku |
-| Ověření | 16 testů jádra a konfigurátoru, test tutoriálu, CI na třech platformách |
+| Vizualizace | Okna Řízení, Registry, Paměť, mikrokrokování (KROK MIKROOP., KROK ZPĚT), časová osa s návratem na libovolný z posledních 1000 stavů a zpět, schéma systému se sběrnicemi a animací přenosů, průzkumník rámců zásobníku, statistiky (cykly, CPI, přístupy do paměti) |
+| Prohlížeč | Simulátor i konfigurátor běží ve WebAssembly bez instalace (GitHub Pages), konfigurace se předává mezi záložkami |
+| Rozhraní | Celé česky i anglicky (přepínač za běhu), průvodce aplikací při první návštěvě |
+| Výuka a ověřování | Autograder studentských programů (`cpu_grade`), šablona zadání zamykající část konfigurace, porovnání záznamů vykonávání (`cpu_validate --compare`), benchmarky na více konfiguracích a režimech latence |
+| Ověření | 49 registrovaných testů CTest (jádro, konfigurátor, překlady, validační programy, trace, benchmarky, autograder), test tutoriálu, CI na třech platformách |
 | Licence a distribuce | Zdrojový kód, release z CI (nutný překladač podporující C++26 při vlastním překladu) |
 
 ## Kde cpu_sim může být odlišný (hypotézy k ověření)
@@ -38,8 +41,9 @@ Každý bod je nutné ověřit u CPU Sim a ostatních, než půjde do práce:
 - **Široké a nestandardní šířky** (4–128 bitů, násobky 4).
 - **Programovatelná ALU** (výrazy a mini-jazyk místo pevné sady operací).
 - **Paměťový model** s oprávněními segmentů a chybami (Protection Fault) i **periferie jako deklarativní AST**, ne kód v hostitelském jazyce.
-- **Diagnostika konfigurace** (záložka Problems) a kontrola konzistence kódování.
-- **Moderní vzhled a nasazení** (ImGui, balíčky z CI).
+- **Diagnostika konfigurace** (záložka Problémy) a kontrola konzistence kódování.
+- **Moderní vzhled a nasazení** (ImGui, balíčky z CI, verze v prohlížeči bez instalace).
+- **Podpora výuky**: autograder a režim zadání, porovnání záznamů vykonávání, česká lokalizace.
 
 ## Co je třeba doplnit pro práci
 
