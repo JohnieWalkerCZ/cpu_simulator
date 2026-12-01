@@ -10,7 +10,11 @@ FetchContent_Declare(
     # Pinned release asset: the single-header amalgamation. The develop
     # branch URL used to point at the same file, but upstream split
     # json.hpp into many headers, so it no longer compiles standalone.
+    # Two URLs for the same file (tried in order): the release CDN now and
+    # then answers CI with a transient error; the raw URL is the fallback.
     URL "https://github.com/nlohmann/json/releases/download/v3.12.0/json.hpp"
+        "https://raw.githubusercontent.com/nlohmann/json/v3.12.0/single_include/nlohmann/json.hpp"
+    URL_HASH SHA256=aaf127c04cb31c406e5b04a63f1ae89369fccde6d8fa7cdda1ed4f32dfc5de63
     DOWNLOAD_NO_EXTRACT TRUE
 )
 FetchContent_MakeAvailable(nlohmann_json_single)
