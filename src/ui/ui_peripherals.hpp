@@ -169,6 +169,29 @@ inline void InitializePeripherals(CPU &cpu, PeripheralsState &p_state) {
         }
     }
 
+    for (const auto &def : cpu.get_config().peripherals) {
+        if (def.type != "grid_display")
+            continue;
+        // One byte per pixel, row-major: address_start + y*width + x.
+        // Non-zero = lit. The grid has (address_end - address_start + 1) cells.
+        auto &cells = p_state.led_matrices[def.name];
+        cells.assign((size_t)(def.address_end - def.address_start + 1), false);
+        cpu.get_memory().map_io_region(
+            def.address_start, def.address_end,
+            [&p_state, name = def.name, start = def.address_start](word_t addr) {
+                const auto &c = p_state.led_matrices[name];
+                size_t i = (size_t)(addr - start);
+                return (word_t)(i < c.size() && c[i] ? 1 : 0);
+            },
+            [&p_state, name = def.name, start = def.address_start](word_t addr,
+                                                                   word_t val) {
+                auto &c = p_state.led_matrices[name];
+                size_t i = (size_t)(addr - start);
+                if (i < c.size())
+                    c[i] = (val != 0);
+            });
+    }
+
     auto &dec_peripherals = cpu.get_peripherals();
     for (auto &dp : dec_peripherals) {
         for (const auto &def : cpu.get_config().peripherals) {
