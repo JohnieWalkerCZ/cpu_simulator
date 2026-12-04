@@ -853,6 +853,16 @@
         }
       ],
       "type": "declarative"
+    },
+    {
+      "address_end": "0xF13F",
+      "address_start": "0xF100",
+      "name": "Screen",
+      "parameters": {
+        "width": 8
+      },
+      "registers": [],
+      "type": "grid_display"
     }
   ],
   "registers": {
