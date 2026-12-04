@@ -1,6 +1,10 @@
 #pragma once
 #include "core/assembly/assembler.hpp"
 #include "ui_common.hpp"
+#include "web_platform.hpp"
+#include <cstring>
+#include <fstream>
+#include <sstream>
 
 inline void UI_Assembler(CPU &cpu, GUIState &gui, PeripheralsState &p_state) {
     ImGui::Begin(I18n::Win("Live Assembler"));
@@ -17,6 +21,28 @@ inline void UI_Assembler(CPU &cpu, GUIState &gui, PeripheralsState &p_state) {
             "##source", gui.asm_source, sizeof(gui.asm_source),
             ImVec2(-1.0f, ImGui::GetTextLineHeight() * 40),
             ImGuiInputTextFlags_AllowTabInput);
+
+#ifdef __EMSCRIPTEN__
+        // Browser: pick an .asm from the user's computer into the editor.
+        if (ImGui::Button(T("Upload .asm...")))
+            WebPlatform::StartUpload(".asm,.s,.txt,text/plain");
+        if (const std::string up = WebPlatform::TakeUpload(); !up.empty()) {
+            std::ifstream in(up);
+            std::stringstream ss;
+            ss << in.rdbuf();
+            const std::string text = ss.str();
+            if (text.size() >= sizeof(gui.asm_source)) {
+                gui.asm_status = Tf("Error: file is too large ({} bytes, max {}).",
+                                    text.size(), sizeof(gui.asm_source) - 1);
+                gui.asm_error = true;
+            } else {
+                std::memcpy(gui.asm_source, text.c_str(), text.size() + 1);
+                gui.asm_status = Tf("Loaded {} bytes. Press \"Assemble & Load Program\".",
+                                    text.size());
+                gui.asm_error = false;
+            }
+        }
+#endif
 
         if (ImGui::Button(T("Assemble & Load Program"), ImVec2(-1.0f, 30))) {
             try {

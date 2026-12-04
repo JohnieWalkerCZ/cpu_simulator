@@ -156,6 +156,13 @@ add_executable(test_config_parser
 target_link_libraries(test_config_parser PRIVATE cpu_core)
 add_test(NAME test_config_parser COMMAND test_config_parser)
 
+# Pixel formats and display peripheral validation
+add_executable(test_pixel_format
+    tests/test_pixel_format.cpp
+)
+target_link_libraries(test_pixel_format PRIVATE cpu_core)
+add_test(NAME test_pixel_format COMMAND test_pixel_format)
+
 # 2. ALU Operations Test
 add_executable(test_alu_operations
     tests/test_alu_operations.cpp
@@ -272,6 +279,13 @@ add_executable(test_i18n
 )
 target_link_libraries(test_i18n PRIVATE cpu_core imgui SDL2::SDL2)
 add_test(NAME test_i18n COMMAND test_i18n)
+
+add_executable(test_display_peripherals
+    tests/test_display_peripherals.cpp
+)
+target_link_libraries(test_display_peripherals PRIVATE cpu_core imgui SDL2::SDL2)
+add_test(NAME test_display_peripherals COMMAND test_display_peripherals)
+set_tests_properties(test_display_peripherals PROPERTIES WORKING_DIRECTORY "${TEST_WORKING_DIR}")
 
 add_executable(test_duplicate
     tests/test_duplicate.cpp

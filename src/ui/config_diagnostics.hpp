@@ -24,6 +24,7 @@
 
 #include "i18n.hpp"
 #include "core/alu/alu.hpp"
+#include "core/peripherals/pixel_format.hpp"
 #include "core/wide_int.hpp"
 #include <algorithm>
 #include <cctype>
@@ -1437,11 +1438,12 @@ inline void CheckPeripherals(const nlohmann::json &doc, const Context &ctx,
                   "uses."));
         const std::string type = JsonString(p, "type");
         if (type != "text_display" && type != "grid_display" &&
-            type != "input" && type != "declarative")
+            type != "color_display" && type != "input" &&
+            type != "declarative")
             padd(loc,
                 Tf("Peripheral '{}' has unknown type \"{}\".", name, type),
                 T("Set \"type\" to one of: text_display, grid_display, "
-                  "input, declarative."));
+                  "color_display, input, declarative."));
         if (type == "grid_display" && p.contains("parameters") &&
             p["parameters"].is_object() &&
             p["parameters"].contains("width")) {
@@ -1467,6 +1469,61 @@ inline void CheckPeripherals(const nlohmann::json &doc, const Context &ctx,
                     T("Set \"parameters\": { \"width\": \"16\" } to a whole "
                       "number, e.g. \"16\"."));
             }
+        }
+        const nlohmann::json no_params = nlohmann::json::object();
+        const nlohmann::json &params =
+            p.contains("parameters") && p["parameters"].is_object()
+                ? p["parameters"] : no_params;
+        if (type == "grid_display" && params.contains("color")) {
+            uint32_t unused;
+            if (!parse_hex_color(ScalarText(params["color"]), unused))
+                padd(loc,
+                    Tf("Peripheral '{}' has an invalid LED \"color\" (\"{}\").",
+                       name, ScalarText(params["color"])),
+                    T("Set \"parameters\": { \"color\": \"#FF3030\" } to a "
+                      "colour written as #RRGGBB."));
+        }
+        if (type == "color_display") {
+            for (const char *key : {"width", "height"}) {
+                if (!params.contains(key))
+                    continue;
+                int v = 0;
+                try { v = std::stoi(ScalarText(params[key])); } catch (...) { v = 0; }
+                if (v < 1 || v > 256)
+                    padd(loc,
+                        Tf("Peripheral '{}' has an invalid \"{}\" (\"{}\"); it "
+                           "must be a whole number from 1 to 256.",
+                           name, key, ScalarText(params[key])),
+                        T("Set \"parameters\": { \"width\": \"16\", "
+                          "\"height\": \"16\" }."));
+            }
+            PixelFormat fmt;
+            const std::string fmt_text =
+                params.contains("format") ? ScalarText(params["format"]) : "RGB565";
+            const bool fmt_ok = parse_pixel_format(fmt_text, fmt);
+            if (!fmt_ok)
+                padd(loc,
+                    Tf("Peripheral '{}' has an unknown pixel \"format\" (\"{}\").",
+                       name, fmt_text),
+                    T("Use RGB332, RGB444, RGB565, RGB888, GRAY<n>, or channels "
+                      "like \"R5G6B5\" (R, G, B or a lone Y; 1-8 bits each, "
+                      "at most 32 bits in total)."));
+            const std::string mode =
+                params.contains("mode") ? ScalarText(params["mode"]) : "pixels";
+            if (mode != "pixels" && mode != "registers")
+                padd(loc,
+                    Tf("Peripheral '{}' has an unknown \"mode\" (\"{}\").", name,
+                       mode),
+                    T("Set \"mode\" to \"pixels\" (one data word per pixel) or "
+                      "\"registers\" (X, Y, COLOR, COLOR_HI, CMD)."));
+            else if (mode == "pixels" && fmt_ok && ctx.data_width_ok &&
+                     fmt.bits() > ctx.data_width)
+                padd(loc,
+                    Tf("Peripheral '{}': format \"{}\" needs {} bits per pixel, "
+                       "but one data word is only {} bits.",
+                       name, fmt_text, fmt.bits(), ctx.data_width),
+                    T("Choose a narrower format, or set \"mode\": \"registers\" "
+                      "(COLOR + COLOR_HI hold up to 32 bits)."));
         }
         Range range;
         range.name = name;
@@ -1497,6 +1554,32 @@ inline void CheckPeripherals(const nlohmann::json &doc, const Context &ctx,
                     Tf("Set \"address_end\" to at most {}, or increase "
                        "\"memory.size\".",
                        word_to_dec_string(ctx.memory_size - 1)));
+            if (type == "color_display" && start <= end) {
+                const std::string mode =
+                    params.contains("mode") ? ScalarText(params["mode"]) : "pixels";
+                auto dim = [&](const char *key) {
+                    try {
+                        return params.contains(key)
+                                   ? std::stoi(ScalarText(params[key])) : 8;
+                    } catch (...) { return 0; }
+                };
+                const int w = dim("width"), h = dim("height");
+                const word_t region = end - start + 1;
+                if (mode == "pixels" && w >= 1 && h >= 1 &&
+                    region < static_cast<word_t>(w) * static_cast<word_t>(h))
+                    padd(loc,
+                        Tf("Peripheral '{}' maps {} addresses, but a {}x{} display "
+                           "needs {} (one per pixel).",
+                           name, word_to_dec_string(region), w, h, w * h),
+                        T("Raise \"address_end\" so the range covers width*height "
+                          "addresses, or shrink the display."));
+                else if (mode == "registers" && region < 5)
+                    padd(loc,
+                        Tf("Peripheral '{}' maps {} addresses, but registers mode "
+                           "needs 5 (X, Y, COLOR, COLOR_HI, CMD).",
+                           name, word_to_dec_string(region)),
+                        T("Set \"address_end\" to at least \"address_start\" + 4."));
+            }
         } else {
             padd(loc,
                 Tf("Peripheral '{}' has a missing or unparsable "

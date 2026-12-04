@@ -1,5 +1,6 @@
 #include "config.hpp"
 #include "alu/alu.hpp"
+#include "peripherals/pixel_format.hpp"
 #include <algorithm>
 #include <cctype>
 #include <cstdint>
@@ -732,8 +733,40 @@ bool Config::validate() const {
         if (peripheral.name.empty() || !peripheral_names.insert(peripheral.name).second ||
             peripheral.address_start > peripheral.address_end || peripheral.address_end >= memory_size ||
             (peripheral.type != "text_display" && peripheral.type != "grid_display" &&
-             peripheral.type != "input" && peripheral.type != "declarative"))
+             peripheral.type != "color_display" && peripheral.type != "input" &&
+             peripheral.type != "declarative"))
             return false;
+        if (peripheral.type == "grid_display" && peripheral.parameters.contains("color")) {
+            uint32_t unused;
+            if (!parse_hex_color(peripheral.parameters.at("color"), unused)) return false;
+        }
+        if (peripheral.type == "color_display") {
+            auto dimension = [&](const char *key, int &out) {
+                out = 8;
+                if (!peripheral.parameters.contains(key)) return true;
+                try { out = std::stoi(peripheral.parameters.at(key)); } catch (...) { return false; }
+                return out >= 1 && out <= 256;
+            };
+            int w = 0, h = 0;
+            if (!dimension("width", w) || !dimension("height", h)) return false;
+            PixelFormat fmt;
+            if (!parse_pixel_format(peripheral.parameters.contains("format")
+                                        ? peripheral.parameters.at("format") : "RGB565", fmt))
+                return false;
+            const std::string mode = peripheral.parameters.contains("mode")
+                                         ? peripheral.parameters.at("mode") : "pixels";
+            const word_t region = peripheral.address_end - peripheral.address_start + 1;
+            if (mode == "pixels") {
+                // One data word per pixel: the format must fit in a word and
+                // the region must hold width*height pixels.
+                if (fmt.bits() > data_width || region < static_cast<word_t>(w) * static_cast<word_t>(h))
+                    return false;
+            } else if (mode == "registers") {
+                if (region < 5) return false; // X, Y, COLOR, COLOR_HI, CMD
+            } else {
+                return false;
+            }
+        }
         if (peripheral.type == "grid_display" && peripheral.parameters.contains("width")) {
             try {
                 if (std::stoi(peripheral.parameters.at("width")) <= 0) return false;

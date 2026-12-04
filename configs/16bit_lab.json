@@ -859,10 +859,36 @@
       "address_start": "0xF100",
       "name": "Screen",
       "parameters": {
+        "color": "#FFB000",
         "width": 8
       },
       "registers": [],
       "type": "grid_display"
+    },
+    {
+      "address_end": "0xF2FF",
+      "address_start": "0xF200",
+      "name": "LCD",
+      "parameters": {
+        "format": "RGB565",
+        "height": "16",
+        "width": "16"
+      },
+      "registers": [],
+      "type": "color_display"
+    },
+    {
+      "address_end": "0xF304",
+      "address_start": "0xF300",
+      "name": "Canvas",
+      "parameters": {
+        "format": "RGB888",
+        "height": "16",
+        "mode": "registers",
+        "width": "16"
+      },
+      "registers": [],
+      "type": "color_display"
     }
   ],
   "registers": {

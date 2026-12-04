@@ -148,13 +148,14 @@ inline void Download(const std::string &path) {
         path.c_str());
 }
 
-// Let the user pick a .json file; it lands in /uploads and its path is
-// returned by TakeUpload() on a later frame (file reading is asynchronous).
-inline void StartUpload() {
+// Let the user pick a file (accept = <input accept> list); it lands in
+// /uploads and its path is returned by TakeUpload() on a later frame (file
+// reading is asynchronous).
+inline void StartUpload(const char *accept = ".json,application/json") {
     EM_ASM({
         const input = document.createElement('input');
         input.type = 'file';
-        input.accept = '.json,application/json';
+        input.accept = UTF8ToString($0);
         input.onchange = () => {
             const file = input.files[0];
             if (!file)
@@ -167,7 +168,7 @@ inline void StartUpload() {
             });
         };
         input.click();
-    });
+    }, accept);
 }
 
 inline std::string TakeUpload() {
