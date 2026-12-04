@@ -80,7 +80,7 @@ Argumenty mikrooperace se zapisují jako vlastnosti stejného objektu (např. `s
 
 ## 6. Periferie mapované do paměti
 
-Volitelné pole `peripherals` deklaruje zařízení MMIO. Periferie obvykle definuje `name`, adresní rozsah, parametry, `state`, registry a háčky `on_read`, `on_write` nebo `tick_behavior`. Registry zařízení mohou obsahovat vlastní adresu, šířku a háček pro čtení či zápis. Přesný tvar adresních polí a registrů vychází z dodaných konfigurací a anglické referenční příručky.
+Volitelné pole `peripherals` deklaruje zařízení MMIO. Periferie obvykle definuje `name`, adresní rozsah, parametry, `state`, registry a háčky `on_read`, `on_write` nebo `tick_behavior`. Registry zařízení mohou obsahovat vlastní adresu, šířku a háček pro čtení či zápis. Přesný tvar adresních polí a registrů vychází z dodaných konfigurací a anglické referenční příručky. Typy `grid_display` (LED mřížka s volitelnou `color`) a `color_display` (barevný displej s volitelným `format`, např. `RGB565`, a režimem `pixels` nebo `registers`) jsou popsány v anglické příručce v části 6.1.1.
 
 Háčky používají jednoduchý AST: podmíněné uzly `if`, přiřazení `assign` a volání `call`. Výrazy podporují aritmetické a bitové operátory, porovnání, logiku, závorky, literály v desítkové, šestnáctkové (`0x...`) a binární (`0b...`) podobě a identifikátory registrů či stavových proměnných. Ve výrazech je dostupné `value` (při čtení aktuální hodnota, při zápisu zapisovaná hodnota; při `tick_behavior` není k dispozici).
 

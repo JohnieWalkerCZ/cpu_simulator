@@ -2,6 +2,7 @@
 #include "i18n.hpp"
 #include "core/cpu.hpp"
 #include "core/history.hpp"
+#include "core/peripherals/pixel_format.hpp"
 #include "imgui.h"
 #include <SDL.h>
 #include <atomic>
@@ -126,9 +127,19 @@ struct GUIState {
     StackFrameState stack_frames;
 };
 
+// Frame buffer of a "color_display": raw pixel values (format.bits() wide),
+// row-major, plus the registers of its "registers" mode.
+struct PixelBuffer {
+    int width = 8, height = 8;
+    PixelFormat format;
+    std::vector<uint32_t> raw;
+    uint32_t x = 0, y = 0, color = 0, color_hi = 0;
+};
+
 struct PeripheralsState {
     std::unordered_map<std::string, std::string> console_buffers;
     std::unordered_map<std::string, std::vector<bool>> led_matrices;
+    std::unordered_map<std::string, PixelBuffer> pixel_buffers;
     std::unordered_map<std::string, uint64_t> key_states;
 };
 

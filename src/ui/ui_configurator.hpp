@@ -2579,8 +2579,9 @@ inline void DrawPeripheralsTab(ConfiguratorState &st) {
         EditJsonString(st, T("Name"), p, "name", base + "/name");
         {
             static const char *types[] = {"text_display", "grid_display",
-                                          "input", "declarative"};
-            EditJsonCombo(st, T("Type"), p, "type", types, 4, "text_display");
+                                          "color_display", "input",
+                                          "declarative"};
+            EditJsonCombo(st, T("Type"), p, "type", types, 5, "text_display");
         }
         if (p.contains("address")) {
             EditJsonWordText(st, T("Address###periph_address"), p, "address", base + "/address");
@@ -3367,12 +3368,20 @@ inline void RenderRecentFiles(ConfiguratorState &st) {
     if (st.settings.recent_files.empty())
         return;
     ImGui::Text("%s", T("Recent:"));
-    for (const std::string &recent : st.settings.recent_files) {
+    // RequestLoad -> AddRecent reorders settings.recent_files, so iterate a
+    // copy and load after the loop (loading inside it left dangling labels).
+    // "###index" keeps the widget ids unique and stable.
+    const std::vector<std::string> recents = st.settings.recent_files;
+    std::string clicked;
+    for (size_t i = 0; i < recents.size(); ++i) {
         ImGui::SameLine();
-        if (ImGui::Button(recent.c_str()))
-            RequestLoad(st, recent);
+        const std::string label = recents[i] + "###recent" + std::to_string(i);
+        if (ImGui::Button(label.c_str()))
+            clicked = recents[i];
     }
     ImGui::NewLine();
+    if (!clicked.empty())
+        RequestLoad(st, clicked);
 }
 
 // ---- Group 4 (Clarity): help markers and example inserts.

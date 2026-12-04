@@ -264,16 +264,52 @@ The `peripherals` array allows defining custom hardware components that interact
     *   **`name`** (`string`): A unique name for this peripheral.
     *   **`type`** (`string`): The type of peripheral. Supported types include:
         *   `"text_display"`: Simulates a simple serial console output.
-        *   `"grid_display"`: Renders an LED matrix / grid display widget in the UI.
+        *   `"grid_display"`: A single-colour LED matrix (see 6.1.1).
+        *   `"color_display"`: A pixel display with a selectable colour format (see 6.1.1).
         *   `"input"`: Renders a host key-press input widget in the UI.
         *   `"declarative"`: A highly flexible peripheral whose behavior is defined by AST logic.
-        *   **Note:** Only `"text_display"` and `"declarative"` are currently wired into the memory-mapped I/O bus (via `Memory::map_io_region`), so a running program can actually read/write them at `address_start`-`address_end`. `"grid_display"` and `"input"` currently exist only as UI widgets in the I/O Peripherals panel (backed by local UI state) and are not yet connected to CPU memory reads/writes.
+        *   **Note:** `"text_display"`, `"grid_display"`, `"color_display"` and `"declarative"` are wired into the memory-mapped I/O bus (via `Memory::map_io_region`), so a running program reads/writes them at `address_start`-`address_end`. `"input"` currently exists only as a UI widget in the I/O Peripherals panel (backed by local UI state) and is not yet connected to CPU memory reads/writes.
     *   **`address_start`** (`string` or `integer`): The starting MMIO address for this peripheral. Supports the configured address width.
     *   **`address_end`** (`string` or `integer`): The ending MMIO address for this peripheral. Supports the configured address width.
-    *   **`parameters`** (`object`, optional): A key-value map of configuration parameters for certain peripheral types (e.g., `"width"` for a `"grid_display"`).
+    *   **`parameters`** (`object`, optional): A key-value map of configuration parameters for certain peripheral types (e.g., `"width"` for a `"grid_display"`; see 6.1.1).
     *   **`registers`** (`array` of `PeripheralRegisterDef` objects, optional): Defines memory-mapped registers within the peripheral.
     *   **`internal_state`** (`object` of key-value pairs, optional): Defines internal hardware state variables for `"declarative"` peripherals.
     *   **`tick_behavior`** (`json` array, optional): AST logic executed on each CPU clock cycle (for `"declarative"` peripherals).
+
+### 6.1.1. Display peripherals (`grid_display`, `color_display`)
+A store to the mapped address draws; a load returns what was stored. Parameters are strings or integers.
+
+**`grid_display`** - one LED per address, address = `address_start + y*width + x`; any non-zero value lights the LED.
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `width` | `8` | LEDs per row (the number of rows follows from the address range) |
+| `color` | `"#32FF32"` | colour of a lit LED as `#RRGGBB`; an unlit LED is the same colour at 12 % brightness |
+
+**`color_display`** - a pixel display.
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `width`, `height` | `8`, `8` | size in pixels, 1-256 each |
+| `format` | `"RGB565"` | pixel format, see below |
+| `mode` | `"pixels"` | `"pixels"` or `"registers"`, see below |
+| `scale` | automatic | screen pixels per display pixel (UI only) |
+
+*Pixel formats.* `RGB332`, `RGB444`, `RGB565`, `RGB888` (digits = bits of R, G, B), `GRAY<n>` (an n-bit grey level), or any list of channels written most significant first, such as `"R5G6B5"` or `"B8G8R8"` (the order is free; `R`, `G`, `B`, or a lone `Y` for grey; 1-8 bits each, at most 32 bits in total; case-insensitive). Each channel is scaled to 8 bits for display.
+
+*`"pixels"` mode.* One data word per pixel, `address_start + y*width + x`; the low bits of the stored word are the pixel value. The format must fit in one data word (`RGB888` does not on a 16-bit machine) and the address range must hold `width*height` addresses.
+
+*`"registers"` mode.* Five registers, so any size and format works (needs only `address_start`-`address_start + 4`):
+
+| Offset | Register | Meaning |
+|---|---|---|
+| 0 | `X` | column |
+| 1 | `Y` | row |
+| 2 | `COLOR` | colour bits 15..0 |
+| 3 | `COLOR_HI` | colour bits 31..16 |
+| 4 | `CMD` (write) | `1` plot pixel (X, Y), `2` fill with the colour, `3` clear |
+
+A plot outside the display is ignored. Hovering a pixel in the UI shows its coordinates and raw value. Reset clears the display. Examples: `examples/grid_display_16bit_lab.asm`, `examples/color_display_16bit_lab.asm` (pixels, RGB565) and `examples/color_canvas_16bit_lab.asm` (registers, RGB888), all for `configs/16bit_lab.json`.
 
 ### 6.2. `PeripheralRegisterDef`
 *   **Type:** `object`
