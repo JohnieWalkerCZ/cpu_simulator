@@ -1,6 +1,9 @@
 // MMIO behaviour of grid_display and color_display (both modes) as wired by
 // InitializePeripherals, using the bundled 16bit_lab configuration.
 // Explicit checks (not assert) so it also fails in Release builds.
+// ui_common.hpp includes SDL.h, which renames main() to SDL_main (Windows
+// then wants WinMain); keep the plain main() of this console test.
+#define SDL_MAIN_HANDLED
 #include "ui/ui_peripherals.hpp"
 #include <iostream>
 
