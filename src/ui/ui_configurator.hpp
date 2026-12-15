@@ -329,6 +329,9 @@ struct ConfiguratorState {
     AppSettings settings;
     std::string settings_path;
 
+    // User-adjustable widths for editor columns, keyed by their ImGui ID.
+    std::unordered_map<std::string, float> column_widths;
+
     // Text buffers keyed by a stable id (e.g. "reg:gp/0/name"). A buffer is
     // re-synced from the document whenever its source value changed and the
     // widget is not being edited; buffers flagged in no_resync keep
@@ -529,6 +532,49 @@ struct ConfiguratorState {
 
 namespace ConfiguratorDetail {
 
+// Start the left side of a horizontally resizable editor pair. Call
+// EndResizableColumnPair before opening the right side. Keeping the splitter
+// in the normal layout makes the affordance work in both the desktop and
+// embedded ImGui views.
+inline void BeginResizableColumn(ConfiguratorState &st, const char *id,
+                                 float default_width, float height = 0.0f) {
+    float &width = st.column_widths[id];
+    if (width <= 0.0f)
+        width = default_width;
+    const float available = ImGui::GetContentRegionAvail().x;
+    width = std::clamp(width, 80.0f, std::max(80.0f, available - 120.0f));
+    ImGui::BeginChild(id, ImVec2(width, height), true);
+}
+
+inline void EndResizableColumnPair(ConfiguratorState &st, const char *id,
+                                   const char *right_id,
+                                   float right_height = 0.0f) {
+    ImGui::EndChild();
+    ImGui::SameLine(0.0f, 0.0f);
+    ImGui::PushID(id);
+    const float avail_h = ImGui::GetContentRegionAvail().y;
+    const float splitter_h = right_height > 0.0f ? right_height : avail_h;
+    ImGui::InvisibleButton("##column_splitter", ImVec2(8.0f, splitter_h));
+    const bool hovered = ImGui::IsItemHovered();
+    if (hovered || ImGui::IsItemActive())
+        ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
+    const ImVec2 split_min = ImGui::GetItemRectMin();
+    const ImVec2 split_max = ImGui::GetItemRectMax();
+    ImGui::GetWindowDrawList()->AddRectFilled(
+        ImVec2(split_min.x + 3.0f, split_min.y),
+        ImVec2(split_min.x + 5.0f, split_max.y),
+        ImGui::GetColorU32((hovered || ImGui::IsItemActive())
+                               ? ImGuiCol_SeparatorActive
+                               : ImGuiCol_Separator));
+    if (hovered)
+        ImGui::SetTooltip("Drag to resize");
+    if (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left))
+        st.column_widths[id] += ImGui::GetIO().MouseDelta.x;
+    ImGui::PopID();
+    ImGui::SameLine(0.0f, 0.0f);
+    ImGui::BeginChild(right_id, ImVec2(0.0f, right_height), true);
+}
+
 inline std::string &TextBuffer(ConfiguratorState &st, const std::string &key,
                                const std::string &current) {
     auto &buf = st.text_bufs[key];
@@ -635,6 +681,28 @@ inline void EditJsonInt(ConfiguratorState &st, const char *label,
         // push_undo=false and push once after the whole change.
         if (push_undo)
             PushUndoSnapshot(st);
+    }
+}
+
+inline void EditJsonCompatibleInt(ConfiguratorState &st, const char *label,
+                                  nlohmann::json &obj, const char *key,
+                                  int def, int lo, int hi) {
+    int value = def;
+    if (obj.contains(key)) {
+        const auto &stored = obj[key];
+        try {
+            if (stored.is_number_integer())
+                value = stored.get<int>();
+            else if (stored.is_string())
+                value = std::stoi(stored.get<std::string>());
+        } catch (...) {
+            value = def;
+        }
+    }
+    if (ImGui::InputInt(label, &value)) {
+        obj[key] = std::clamp(value, lo, hi);
+        st.MarkDirty();
+        PushUndoSnapshot(st);
     }
 }
 
@@ -963,7 +1031,7 @@ inline void DrawRegistersTab(ConfiguratorState &st) {
     static const char *groups[] = {"general_purpose", "special"};
     static const char *group_labels[] = {"General purpose", "Special"};
 
-    ImGui::BeginChild("reg_list", ImVec2(230, 0), true);
+    BeginResizableColumn(st, "reg_list", 230);
     size_t reg_shown = 0, reg_total = 0;
     for (int g = 0; g < 2; ++g) {
         const nlohmann::json &arr = doc["registers"][groups[g]];
@@ -1012,9 +1080,7 @@ inline void DrawRegistersTab(ConfiguratorState &st) {
             PushUndoSnapshot(st);
         }
     }
-    ImGui::EndChild();
-    ImGui::SameLine();
-    ImGui::BeginChild("reg_editor", ImVec2(0, 0), true);
+    EndResizableColumnPair(st, "reg_list", "reg_editor");
     nlohmann::json &arr = doc["registers"][groups[st.sel_group]];
     if (!arr.empty()) {
         st.sel_register =
@@ -1066,7 +1132,7 @@ inline void DrawMemoryTab(ConfiguratorState &st) {
     if (!mem.contains("segments") || !mem["segments"].is_array())
         mem["segments"] = nlohmann::json::array();
     nlohmann::json &segs = mem["segments"];
-    ImGui::BeginChild("seg_list", ImVec2(200, 0), true);
+    BeginResizableColumn(st, "seg_list", 200);
     for (size_t i = 0; i < segs.size(); ++i) {
         const std::string label = segs[i].value("name", "?") + "###seg" +
                                   std::to_string(i);
@@ -1086,9 +1152,7 @@ inline void DrawMemoryTab(ConfiguratorState &st) {
         st.MarkDirty();
         PushUndoSnapshot(st);
     }
-    ImGui::EndChild();
-    ImGui::SameLine();
-    ImGui::BeginChild("seg_editor", ImVec2(0, 0), true);
+    EndResizableColumnPair(st, "seg_list", "seg_editor");
     if (!segs.empty()) {
         st.sel_segment =
             std::clamp(st.sel_segment, 0, static_cast<int>(segs.size()) - 1);
@@ -1128,7 +1192,7 @@ inline void DrawAluTab(ConfiguratorState &st) {
         alu["operations"] = nlohmann::json::array();
 
     ImGui::Text("%s", T("Flags:"));
-    ImGui::BeginChild("flag_list", ImVec2(180, 180), true);
+    BeginResizableColumn(st, "flag_list", 180, 180);
     for (size_t i = 0; i < alu["flags"].size(); ++i) {
         const std::string label = alu["flags"][i].value("name", "?") +
                                   "###flag" + std::to_string(i);
@@ -1143,9 +1207,7 @@ inline void DrawAluTab(ConfiguratorState &st) {
         st.MarkDirty();
         PushUndoSnapshot(st);
     }
-    ImGui::EndChild();
-    ImGui::SameLine();
-    ImGui::BeginChild("flag_editor", ImVec2(0, 180), true);
+    EndResizableColumnPair(st, "flag_list", "flag_editor", 180);
     if (!alu["flags"].empty()) {
         st.sel_flag =
             std::clamp(st.sel_flag, 0, static_cast<int>(alu["flags"].size()) - 1);
@@ -1173,7 +1235,7 @@ inline void DrawAluTab(ConfiguratorState &st) {
 
     ImGui::Separator();
     ImGui::Text("%s", T("Operations:"));
-    ImGui::BeginChild("op_list", ImVec2(180, 0), true);
+    BeginResizableColumn(st, "op_list", 180);
     size_t op_shown = 0;
     for (size_t i = 0; i < alu["operations"].size(); ++i)
         if (NameMatchesFilter(alu["operations"][i].value("name", "?"),
@@ -1210,9 +1272,7 @@ inline void DrawAluTab(ConfiguratorState &st) {
             PushUndoSnapshot(st);
         }
     }
-    ImGui::EndChild();
-    ImGui::SameLine();
-    ImGui::BeginChild("op_editor", ImVec2(0, 0), true);
+    EndResizableColumnPair(st, "op_list", "op_editor");
     if (!alu["operations"].empty()) {
         st.sel_alu_op = std::clamp(st.sel_alu_op, 0,
                                    static_cast<int>(alu["operations"].size()) - 1);
@@ -1613,7 +1673,7 @@ inline void DrawInstructionsTab(ConfiguratorState &st) {
         iset["instructions"] = nlohmann::json::array();
     nlohmann::json &insts = iset["instructions"];
 
-    ImGui::BeginChild("inst_list", ImVec2(280, 0), true);
+    BeginResizableColumn(st, "inst_list", 280);
     size_t inst_shown = 0;
     for (size_t i = 0; i < insts.size(); ++i)
         if (NameMatchesFilter(insts[i].value("name", "?"),
@@ -1667,9 +1727,7 @@ inline void DrawInstructionsTab(ConfiguratorState &st) {
             PushUndoSnapshot(st);
         }
     }
-    ImGui::EndChild();
-    ImGui::SameLine();
-    ImGui::BeginChild("inst_editor", ImVec2(0, 0), true);
+    EndResizableColumnPair(st, "inst_list", "inst_editor");
     if (!insts.empty()) {
         st.sel_instruction = std::clamp(
             st.sel_instruction, 0, static_cast<int>(insts.size()) - 1);
@@ -1801,7 +1859,7 @@ inline void DrawInstructionsTab(ConfiguratorState &st) {
         }
         const float editor_h =
             std::clamp(editor_rows * row_h + child_pad, 100.0f, 520.0f);
-        ImGui::BeginChild("uop_list", ImVec2(220, list_h), true);
+        BeginResizableColumn(st, "uop_list", 220, list_h);
         for (size_t i = 0; i < uops.size(); ++i) {
             const std::string label =
                 uops[i].value("action", "?") + "###uop" + std::to_string(i);
@@ -1816,9 +1874,7 @@ inline void DrawInstructionsTab(ConfiguratorState &st) {
             st.MarkDirty();
             PushUndoSnapshot(st);
         }
-        ImGui::EndChild();
-        ImGui::SameLine();
-        ImGui::BeginChild("uop_editor", ImVec2(0, editor_h), true);
+        EndResizableColumnPair(st, "uop_list", "uop_editor", editor_h);
         if (!uops.empty()) {
             st.sel_microop = std::clamp(st.sel_microop, 0,
                                         static_cast<int>(uops.size()) - 1);
@@ -2533,7 +2589,7 @@ inline void DrawPeripheralsTab(ConfiguratorState &st) {
         doc["peripherals"] = nlohmann::json::array();
     nlohmann::json &periphs = doc["peripherals"];
 
-    ImGui::BeginChild("periph_list", ImVec2(200, 0), true);
+    BeginResizableColumn(st, "periph_list", 200);
     size_t per_shown = 0;
     for (size_t i = 0; i < periphs.size(); ++i)
         if (NameMatchesFilter(periphs[i].value("name", "?"),
@@ -2568,9 +2624,7 @@ inline void DrawPeripheralsTab(ConfiguratorState &st) {
     ImGui::SameLine();
     if (ImGui::SmallButton(T("Insert example peripheral")))
         InsertExamplePeripheral(st);
-    ImGui::EndChild();
-    ImGui::SameLine();
-    ImGui::BeginChild("periph_editor", ImVec2(0, 0), true);
+    EndResizableColumnPair(st, "periph_list", "periph_editor");
     if (!periphs.empty()) {
         st.sel_peripheral = std::clamp(st.sel_peripheral, 0,
                                        static_cast<int>(periphs.size()) - 1);
@@ -2581,7 +2635,21 @@ inline void DrawPeripheralsTab(ConfiguratorState &st) {
             static const char *types[] = {"text_display", "grid_display",
                                           "color_display", "input",
                                           "declarative"};
+            const std::string old_type = p.value("type", "text_display");
             EditJsonCombo(st, T("Type"), p, "type", types, 5, "text_display");
+            const std::string type = p.value("type", "text_display");
+            if (type != old_type) {
+                if (type == "grid_display")
+                    p["parameters"] = {{"width", 8}, {"color", "#32FF32"}};
+                else if (type == "color_display")
+                    p["parameters"] = {{"width", 8}, {"height", 8},
+                                        {"format", "RGB565"}, {"mode", "pixels"}};
+                else
+                    p.erase("parameters");
+                st.ClearTextBufs();
+                st.MarkDirty();
+                PushUndoSnapshot(st);
+            }
         }
         if (p.contains("address")) {
             EditJsonWordText(st, T("Address###periph_address"), p, "address", base + "/address");
@@ -2591,19 +2659,52 @@ inline void DrawPeripheralsTab(ConfiguratorState &st) {
             EditJsonWordText(st, T("Address end"), p, "address_end",
                              base + "/address_end");
         }
-        ImGui::Text("%s", T("Parameters (one per line, e.g. width = 8):"));
-        EditJsonKeyValueLines(st, "##params", p, "parameters",
-                              base + "/parameters", false);
-        ImGui::Text("%s", T("Internal state (one per line, e.g. COUNT = 0):"));
-        EditJsonKeyValueLines(st, "##internal", p, "internal_state",
-                              base + "/internal_state", true);
+        const std::string type = p.value("type", "text_display");
+        if (!p.contains("parameters") || !p["parameters"].is_object())
+            p["parameters"] = nlohmann::json::object();
+        nlohmann::json &params = p["parameters"];
+        if (type == "grid_display") {
+            ImGui::TextDisabled("%s", T("Display settings"));
+            EditJsonCompatibleInt(st, T("Width (LEDs per row)"), params,
+                                 "width", 8, 1, 256);
+            EditJsonString(st, T("LED color (#RRGGBB)"), params, "color",
+                            base + "/parameters/color");
+        } else if (type == "color_display") {
+            ImGui::TextDisabled("%s", T("Display settings"));
+            EditJsonCompatibleInt(st, T("Width (pixels)"), params, "width",
+                                 8, 1, 256);
+            EditJsonCompatibleInt(st, T("Height (pixels)"), params, "height",
+                                 8, 1, 256);
+            {
+                static const char *formats[] = {"RGB332", "RGB444", "RGB565",
+                    "RGB888", "GRAY1", "GRAY2", "GRAY4", "GRAY8"};
+                EditJsonCombo(st, T("Pixel format"), params, "format", formats,
+                              8, "RGB565");
+            }
+            {
+                static const char *modes[] = {"pixels", "registers"};
+                EditJsonCombo(st, T("Addressing mode"), params, "mode", modes,
+                              2, "pixels");
+            }
+        } else if (type == "declarative") {
+            ImGui::Text("%s", T("Custom parameters (one per line, key = value):"));
+            EditJsonKeyValueLines(st, "##params", p, "parameters",
+                                  base + "/parameters", false);
+        }
+        if (type != "declarative" && params.empty())
+            p.erase("parameters");
+        if (type == "declarative") {
+            ImGui::Text("%s", T("Internal state (one per line, e.g. COUNT = 0):"));
+            EditJsonKeyValueLines(st, "##internal", p, "internal_state",
+                                  base + "/internal_state", true);
+        }
 
         ImGui::Separator();
         ImGui::Text("%s", T("Peripheral registers:"));
         if (!p.contains("registers"))
             p["registers"] = nlohmann::json::array();
         nlohmann::json &regs = p["registers"];
-        ImGui::BeginChild("preg_list", ImVec2(180, 150), true);
+        BeginResizableColumn(st, "preg_list", 180, 150);
         for (size_t i = 0; i < regs.size(); ++i) {
             const std::string label = regs[i].value("name", "?") + "###preg" +
                                       std::to_string(i);
@@ -2622,9 +2723,7 @@ inline void DrawPeripheralsTab(ConfiguratorState &st) {
             st.MarkDirty();
             PushUndoSnapshot(st);
         }
-        ImGui::EndChild();
-        ImGui::SameLine();
-        ImGui::BeginChild("preg_editor", ImVec2(0, 150), true);
+        EndResizableColumnPair(st, "preg_list", "preg_editor", 150);
         if (!regs.empty()) {
             st.sel_periph_reg = std::clamp(
                 st.sel_periph_reg, 0, static_cast<int>(regs.size()) - 1);
