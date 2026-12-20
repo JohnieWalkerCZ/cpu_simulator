@@ -2,6 +2,7 @@
 #include "core/assembly/assembler.hpp"
 #include "ui_common.hpp"
 #include "web_platform.hpp"
+#include <algorithm>
 #include <cstring>
 #include <fstream>
 #include <sstream>
@@ -55,18 +56,7 @@ inline void UI_Assembler(CPU &cpu, GUIState &gui, PeripheralsState &p_state,
         ImGui::TableNextRow();
         ImGui::TableSetColumnIndex(0);
 
-        ImGui::TextDisabled("%s", teaching && gui.sample_loaded
-                                     ? T("Sample program: 5 + 3")
-                                     : T("Write custom ISA assembly here:"));
-        ImGui::InputTextMultiline(
-            "##source", gui.asm_source, sizeof(gui.asm_source),
-            ImVec2(-1.0f, ImGui::GetTextLineHeight() * (teaching ? 5 : 40)),
-            ImGuiInputTextFlags_AllowTabInput);
-
 #ifdef __EMSCRIPTEN__
-        // Browser: pick an .asm from the user's computer into the editor.
-        if (ImGui::Button(T("Upload .asm...")))
-            WebPlatform::StartUpload(".asm,.s,.txt,text/plain");
         if (const std::string up = WebPlatform::TakeUpload(); !up.empty()) {
             std::ifstream in(up);
             std::stringstream ss;
@@ -85,18 +75,46 @@ inline void UI_Assembler(CPU &cpu, GUIState &gui, PeripheralsState &p_state,
         }
 #endif
 
-        if (ImGui::Button(T("Assemble & Load Program"), ImVec2(-1.0f, teaching ? 0.0f : 30.0f)))
+        ImGui::TextDisabled("%s", teaching && gui.sample_loaded
+                                     ? T("Sample program: 5 + 3")
+                                     : T("Write custom ISA assembly here:"));
+        const ImGuiStyle &style = ImGui::GetStyle();
+        const float button_h = teaching ? ImGui::GetFrameHeight() : 30.0f;
+        const float width = ImGui::GetContentRegionAvail().x;
+        const char *sample_hint = teaching && gui.sample_loaded
+                                      ? T("After ADD, look for 8 in the destination register.") : nullptr;
+        float footer_h = button_h + style.ItemSpacing.y;
+        if (!gui.asm_status.empty()) {
+            footer_h += ImGui::CalcTextSize(gui.asm_status.c_str(), nullptr, false, width).y
+                        + 1.0f + 2.0f * style.ItemSpacing.y;
+        }
+        if (sample_hint)
+            footer_h += ImGui::CalcTextSize(sample_hint, nullptr, false, width).y + style.ItemSpacing.y;
+        const float editor_h = std::max(ImGui::GetTextLineHeight() * 5.0f,
+                                        ImGui::GetContentRegionAvail().y - footer_h);
+        ImGui::InputTextMultiline("##source", gui.asm_source, sizeof(gui.asm_source),
+                                  ImVec2(-1.0f, editor_h), ImGuiInputTextFlags_AllowTabInput);
+
+#ifdef __EMSCRIPTEN__
+        const float upload_w = std::max(1.0f, (width - style.ItemSpacing.x) / 3.0f);
+        if (ImGui::Button(T("Upload .asm..."), ImVec2(upload_w, button_h)))
+            WebPlatform::StartUpload(".asm,.s,.txt,text/plain");
+        ImGui::SameLine();
+#endif
+        if (ImGui::Button(T("Assemble & Load Program"), ImVec2(-1.0f, button_h)))
             AssembleAndLoad(cpu, gui, p_state, gui.asm_source);
 
         if (!gui.asm_status.empty()) {
             ImGui::Separator();
             ImVec4 color = gui.asm_error ? ImVec4(1.0f, 0.4f, 0.4f, 1.0f)
                                          : ImVec4(0.4f, 1.0f, 0.4f, 1.0f);
-            ImGui::TextColored(color, "%s", gui.asm_status.c_str());
+            ImGui::PushStyleColor(ImGuiCol_Text, color);
+            ImGui::TextWrapped("%s", gui.asm_status.c_str());
+            ImGui::PopStyleColor();
         }
 
-        if (teaching && gui.sample_loaded)
-            ImGui::TextWrapped("%s", T("After ADD, look for 8 in the destination register."));
+        if (sample_hint)
+            ImGui::TextWrapped("%s", sample_hint);
 
         ImGui::TableSetColumnIndex(1);
         ImGui::TextUnformatted(teaching ? T("Instructions") : T("Architecture Reference Guide"));
