@@ -8,7 +8,13 @@
   :root { color-scheme: dark; }
   body { margin: 0; min-height: 100vh; background: #1a1a1f; color: #ddd;
          font: 16px/1.5 system-ui, sans-serif; display: grid; place-items: center; }
-  main { max-width: 880px; padding: 32px 16px; }
+  header { position: fixed; top: 0; inset-inline: 0; background: #22222a;
+           border-bottom: 1px solid #3a3a44; padding: 8px 16px; }
+  nav { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  nav strong { margin-right: 8px; }
+  nav a { padding: 3px 8px; color: #ddd; text-decoration: none; border-radius: 4px; }
+  nav a:hover, nav a[aria-current] { background: #263e5a; color: #fff; }
+  main { max-width: 880px; padding: 80px 16px 32px; }
   h1 { margin: 0 0 4px; font-size: 28px; color: #fff; }
   p.lead { margin: 0 0 28px; color: #aaa; }
   .apps { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
@@ -24,6 +30,30 @@
 </style>
 </head>
 <body>
+<header><nav aria-label="Hlavní navigace">
+  <strong>CPU Sandbox</strong>
+  <a href="index.html" aria-current="page">Úvod</a>
+  <a href="cpu_sim.html">Simulátor</a>
+  <a href="cpu_configurator.html">Konfigurátor</a>
+</nav></header>
+<script>
+  window.name = 'cpu_sandbox_index';
+  document.querySelectorAll('nav a:not([aria-current])').forEach(link => {
+    link.addEventListener('click', event => {
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      const page = link.getAttribute('href').replace('.html', '');
+      const target = window.open('', 'cpu_sandbox_' + page);
+      if (!target) return;
+      event.preventDefault();
+      try {
+        if (target.location.href === 'about:blank') target.location.replace(link.href);
+      } catch (_) {
+        target.location = link.href;
+      }
+      target.focus();
+    });
+  });
+</script>
 <main>
   <h1>CPU Sandbox</h1>
   <p class="lead">Navrhněte vlastní procesor v JSON a sledujte, jak vykonává program, mikrooperaci po mikrooperaci. Běží přímo v prohlížeči.</p>

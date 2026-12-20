@@ -2,8 +2,7 @@
 #include "ui_common.hpp"
 #include <string>
 
-inline void UI_MicrocodePipeline(CPU &cpu) {
-    ImGui::Begin(I18n::Win("Micro-op Pipeline"));
+inline void DrawMicrocodePipeline(CPU &cpu) {
     auto &executor = cpu.get_executor();
     const auto &current_inst = executor.get_current_inst();
     auto state = executor.get_state();
@@ -146,5 +145,12 @@ inline void UI_MicrocodePipeline(CPU &cpu) {
                                current_inst.opcode);
         }
     }
+}
+
+inline void UI_MicrocodePipeline(CPU &cpu, bool focus = false) {
+    if (focus)
+        ImGui::SetNextWindowFocus();
+    if (ImGui::Begin(I18n::Win("Micro-op Pipeline")))
+        DrawMicrocodePipeline(cpu);
     ImGui::End();
 }

@@ -84,6 +84,19 @@ inline bool TourRequestedByUrl() {
     return RunScript("new URLSearchParams(location.search).get('tour') || ''") == "1";
 }
 
+inline bool AdvancedModeRequestedByUrl() {
+    return RunScript("new URLSearchParams(location.search).get('mode') || ''") == "advanced";
+}
+
+inline void LoadSimulatorPreset(const char *filename, bool advanced) {
+    EM_ASM({
+        const url = new URL("cpu_sim.html", location.href);
+        url.searchParams.set("config", UTF8ToString($0).replace(/\.json$/, ""));
+        if ($1) url.searchParams.set("mode", "advanced");
+        location.assign(url.href);
+    }, filename, advanced);
+}
+
 inline std::string BrowserLanguage() { return RunScript("navigator.language || ''"); }
 
 // Keep the SDL window (and canvas) the size of the browser window.
@@ -100,6 +113,28 @@ inline void FollowBrowserWindowSize(SDL_Window *window) {
 // new one every time ("cpu_sandbox_cpu_sim" / "cpu_sandbox_cpu_configurator").
 inline void NameThisWindow(const std::string &page) {
     EM_ASM({ window.name = 'cpu_sandbox_' + UTF8ToString($0); }, page.c_str());
+}
+
+// Navigation only focuses an existing workspace. Sending a different model
+// through OpenOtherPage below deliberately reloads the destination instead.
+inline void NavigateTo(const char *page) {
+    EM_ASM({
+        const page = UTF8ToString($0);
+        const url = page + '.html';
+        const target = window.open("", "cpu_sandbox_" + page);
+        if (!target) {
+            location.href = url;
+            return;
+        }
+        try {
+            if (target.location.href === 'about:blank')
+                target.location.replace(url);
+        } catch (_) {
+            // The named tab is currently on a different origin.
+            target.location = url;
+        }
+        target.focus();
+    }, page);
 }
 
 // Store a configuration for the other page and show it there: the tab already

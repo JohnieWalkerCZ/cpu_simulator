@@ -5,6 +5,23 @@
 namespace I18n {
 inline constexpr Entry kCsCore[] = {
     {"Language", "Jazyk"},
+    {"Home", "Úvod"},
+    {"Cannot focus {}.", "Nelze přepnout do {}."},
+    {"Simulator", "Simulátor"},
+    {"Configurator", "Konfigurátor"},
+    {"Simplified", "Zjednodušený"},
+    {"Select a processor preset", "Vyberte předvolbu procesoru"},
+    {"Cannot load preset {}: {}", "Předvolbu {} nelze načíst: {}"},
+    {"Instructions", "Instrukce"},
+    {"Advanced", "Pokročilé"},
+    {"Run simulator with configuration", "Spustit simulátor s konfigurací"},
+    {"Run sample", "Spustit ukázku"},
+    {"Step instruction", "Krok instrukce"},
+    {"Step micro-op", "Krok mikrooperace"},
+    {"Sample loaded", "Ukázka načtena"},
+    {"Sample program: 5 + 3", "Ukázkový program: 5 + 3"},
+    {"After ADD, look for 8 in the destination register.", "Po instrukci ADD sledujte hodnotu 8 v cílovém registru."},
+    {"Run an assembly program or design a processor.", "Spusťte program v assembleru nebo navrhněte vlastní procesor."},
 
     // Window titles (I18n::Win)
     {"Control Tower", "Řízení"},

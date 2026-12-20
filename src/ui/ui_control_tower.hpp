@@ -1,9 +1,146 @@
 #pragma once
 #include "app_launcher.hpp"
 #include "ui_common.hpp"
+#include "ui_navigation.hpp"
 #include "ui_tour.hpp"
 #include <cstdint>
 #include <exception>
+
+inline void DrawStepControl(CPU &cpu, GUIState &state, const char *label, bool micro_op) {
+    ImGui::BeginDisabled(state.is_running || cpu.is_halted() ||
+                         !state.cpu_error_message.empty());
+    if (ImGui::Button(label)) {
+        state.execution_focus = micro_op ? GUIState::ExecutionFocus::Microcode
+                                         : GUIState::ExecutionFocus::Instructions;
+        try {
+            CaptureSnapshot(cpu, state);
+            if (micro_op)
+                cpu.step_uop();
+            else
+                cpu.step();
+            state.last_breakpoint_hit = ~static_cast<word_t>(0);
+        } catch (const std::exception &e) {
+            state.is_running = false;
+            state.cpu_error_message = e.what();
+        }
+    }
+    ImGui::EndDisabled();
+}
+
+inline void DrawInstructionControls(CPU &cpu, GUIState &state, bool teaching = false) {
+    if (state.is_running) {
+        if (ImGui::Button(T("PAUSE"), ImVec2(80, 0)))
+            state.is_running = false;
+    } else {
+        const char *label = teaching && state.sample_loaded &&
+                                    cpu.get_executor().get_total_cycles() == 0
+                                ? T("Run sample") : T("RUN");
+        ImGui::BeginDisabled(cpu.is_halted() || !state.cpu_error_message.empty());
+        if (ImGui::Button(label))
+            state.is_running = true;
+        ImGui::EndDisabled();
+    }
+
+    ImGui::SameLine();
+    DrawStepControl(cpu, state, teaching ? T("Step instruction") : T("STEP INST"), false);
+}
+
+inline void DrawResetControl(CPU &cpu, GUIState &state, PeripheralsState &p_state) {
+    if (ImGui::Button(T("RESET"))) {
+        state.is_running = false;
+        cpu.reset();
+        state.highlighter = BusHighlighter();
+        state.stack_frames = StackFrameState();
+        ResetPeripheralsState(cpu.get_config(), p_state);
+        state.cpu_error_message = "";
+        state.history.clear();
+        state.last_breakpoint_hit = ~static_cast<word_t>(0);
+        state.last_watchpoint_hit = ~static_cast<word_t>(0);
+        cpu.get_executor().clear_trace();
+    }
+}
+
+inline const char *DrawSimulationToolbar(CPU &cpu, GUIState &gui, PeripheralsState &peripherals,
+                                         bool &teaching, const std::string &navigation_message,
+                                         const std::string &active_preset) {
+    const char *selected_preset = nullptr;
+    if (BeginWorkspaceToolbar("##SimulationToolbar")) {
+        const bool touring = Tour::S().active;
+        ImGui::BeginDisabled(touring);
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted(T("Simplified"));
+        ImGui::SameLine();
+        const float height = ImGui::GetFrameHeight();
+        const float width = height * 1.8f;
+        if (ImGui::InvisibleButton("##display-mode", ImVec2(width, height),
+                                   ImGuiButtonFlags_EnableNav))
+            teaching = !teaching;
+        const ImVec2 min = ImGui::GetItemRectMin();
+        const ImVec2 max = ImGui::GetItemRectMax();
+        const float radius = height * 0.5f;
+        ImDrawList *draw = ImGui::GetWindowDrawList();
+        const ImGuiCol track = ImGui::IsItemHovered() ? ImGuiCol_FrameBgHovered : ImGuiCol_FrameBg;
+        draw->AddRectFilled(min, max, ImGui::GetColorU32(track), radius);
+        draw->AddCircleFilled(ImVec2(teaching ? min.x + radius : max.x - radius, min.y + radius),
+                              radius - 3.0f, ImGui::GetColorU32(ImGuiCol_Text));
+        ImGui::SameLine();
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted(T("Advanced"));
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        Tour::DrawReplayButton();
+        ImGui::SameLine();
+
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 12.0f);
+        ImGui::BeginDisabled(touring);
+        if (ImGui::BeginCombo("##simulator-preset", cpu.get_config().name.c_str())) {
+            static constexpr const char *presets[] = {
+                "tiny4.json", "4bit_realistic.json", "mini8.json", "8bit.json",
+                "8bit_harvard.json", "8bit_realistic.json", "16bit.json", "16bit_lab.json",
+            };
+            for (const char *preset : presets) {
+                const bool active = active_preset == preset;
+                if (ImGui::Selectable(preset, active) && !active)
+                    selected_preset = preset;
+                if (active)
+                    ImGui::SetItemDefaultFocus();
+            }
+            ImGui::EndCombo();
+        }
+        ImGui::EndDisabled();
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("%s", T("Select a processor preset"));
+        ImGui::SameLine();
+
+        if (teaching) {
+            const ImVec2 controls_start = ImGui::GetCursorScreenPos();
+            DrawInstructionControls(cpu, gui, true);
+            ImGui::SameLine();
+            DrawStepControl(cpu, gui, T("Step micro-op"), true);
+            ImGui::SameLine();
+            DrawResetControl(cpu, gui, peripherals);
+            Tour::AnchorRect("#simplified-controls", controls_start, ImGui::GetItemRectMax());
+            ImGui::SameLine();
+            if (!gui.cpu_error_message.empty()) {
+                ImGui::TextColored(ImVec4(1, 0.45f, 0.45f, 1), "%s", T("HARDWARE FAULT:"));
+                if (ImGui::IsItemHovered())
+                    ImGui::SetTooltip("%s", gui.cpu_error_message.c_str());
+            } else if (cpu.is_halted()) {
+                ImGui::TextUnformatted(T("CPU STATUS: HALTED"));
+            }
+            if (!gui.cpu_error_message.empty() || cpu.is_halted())
+                ImGui::SameLine();
+        }
+
+        I18n::DrawLanguageCombo();
+        if (!navigation_message.empty()) {
+            ImGui::SameLine();
+            ImGui::TextUnformatted(navigation_message.c_str());
+        }
+    }
+    ImGui::End();
+    return selected_preset;
+}
 
 inline void UI_ControlTower(CPU &cpu, GUIState &state,
                             PeripheralsState &p_state,
@@ -11,35 +148,9 @@ inline void UI_ControlTower(CPU &cpu, GUIState &state,
                             const char *argv0 = nullptr) {
     ImGui::Begin(I18n::Win("Control Tower"));
 
-    if (state.is_running) {
-        if (ImGui::Button(T("PAUSE"), ImVec2(80, 0)))
-            state.is_running = false;
-    } else {
-        if (ImGui::Button(T("RUN"), ImVec2(80, 0)))
-            state.is_running = true;
-    }
-
+    DrawInstructionControls(cpu, state);
     ImGui::SameLine();
-    if (ImGui::Button(T("STEP INST")) && state.cpu_error_message == "")
-        try {
-            CaptureSnapshot(cpu, state);
-            cpu.step();
-            state.last_breakpoint_hit = ~static_cast<word_t>(0);
-        } catch (const std::exception &e) {
-            state.is_running = false;
-            state.cpu_error_message = e.what();
-        }
-
-    ImGui::SameLine();
-    if (ImGui::Button(T("STEP UOP")) && state.cpu_error_message == "")
-        try {
-            CaptureSnapshot(cpu, state);
-            cpu.step_uop();
-            state.last_breakpoint_hit = ~static_cast<word_t>(0);
-        } catch (const std::exception &e) {
-            state.is_running = false;
-            state.cpu_error_message = e.what();
-        }
+    DrawStepControl(cpu, state, T("STEP UOP"), true);
 
     // After moving in time: stop, clear a fault from the abandoned future.
     auto after_time_travel = [&] {
@@ -59,17 +170,7 @@ inline void UI_ControlTower(CPU &cpu, GUIState &state,
     if (!can_step_back)
         ImGui::EndDisabled();
 
-    ImGui::SameLine();
-    if (ImGui::Button(T("RESET"))) {
-        cpu.reset();
-        state.stack_frames = StackFrameState();
-        ResetPeripheralsState(cpu.get_config(), p_state);
-        state.cpu_error_message = "";
-        state.history.clear();
-        state.last_breakpoint_hit = ~static_cast<word_t>(0);
-        state.last_watchpoint_hit = ~static_cast<word_t>(0);
-        cpu.get_executor().clear_trace();
-    }
+    DrawResetControl(cpu, state, p_state);
 
     // Timeline: every recorded state; the right end is the newest. While
     // looking at the past, stepping continues from there and drops the rest.

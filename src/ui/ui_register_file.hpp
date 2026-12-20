@@ -4,10 +4,38 @@
 #include <string>
 #include <vector>
 
-inline void UI_RegisterFile(CPU &cpu, GUIState &gui) {
-    ImGui::Begin(I18n::Win("Register File"));
+inline void UI_RegisterFile(CPU &cpu, GUIState &gui, bool teaching = false) {
+    ImGui::Begin(I18n::Win("Register File", teaching ? "TeachingRegisters" : nullptr),
+                 nullptr, teaching ? ImGuiWindowFlags_NoMove : ImGuiWindowFlags_None);
     auto &regs = cpu.get_registers();
     const auto &reg_defs = regs.get_defs();
+
+    if (teaching) {
+        if (ImGui::BeginTable("BasicRegisters", 3, ImGuiTableFlags_Borders |
+                              ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchSame)) {
+            ImGui::TableSetupColumn(T("Register"));
+            ImGui::TableSetupColumn(T("Hex"));
+            ImGui::TableSetupColumn(T("Decimal"));
+            ImGui::TableHeadersRow();
+
+            for (const auto &def : reg_defs) {
+                if (def.parent_index != -1 || def.is_alias || !def.role.empty())
+                    continue;
+                const word_t value = regs.read(def.name);
+                ImGui::TableNextRow();
+                ImGui::TableNextColumn();
+                ImGui::TextUnformatted(def.name.c_str());
+                ImGui::TableNextColumn();
+                ImGui::TextColored(ImVec4(0.4f, 1.0f, 0.4f, 1.0f), "%s",
+                                   FormatHexValue(value, def.width).c_str());
+                ImGui::TableNextColumn();
+                ImGui::TextUnformatted(word_to_dec_string(value).c_str());
+            }
+            ImGui::EndTable();
+        }
+        ImGui::End();
+        return;
+    }
 
     ImGui::Checkbox(T("Show Register Bits (Interactive)"),
                     &gui.show_register_bits);

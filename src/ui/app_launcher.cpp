@@ -6,6 +6,7 @@
 #include "i18n.hpp"
 #include "web_platform.hpp"
 
+#include <chrono>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -150,6 +151,10 @@ std::filesystem::path InstanceDir() {
 #ifndef __EMSCRIPTEN__
 static std::filesystem::path g_registered_pid_file;
 
+static std::filesystem::path FocusPath(const std::filesystem::path &dir, long pid) {
+    return dir / (std::to_string(pid) + ".focus");
+}
+
 static void RemoveOwnPidFile() {
     std::ifstream in(g_registered_pid_file);
     long pid = 0;
@@ -157,6 +162,7 @@ static void RemoveOwnPidFile() {
         in.close();
         std::error_code ec;
         std::filesystem::remove(g_registered_pid_file, ec);
+        std::filesystem::remove(FocusPath(g_registered_pid_file.parent_path(), pid), ec);
     }
 }
 #endif
@@ -198,6 +204,50 @@ static bool RecordedInstance(const std::string &exe_name, const std::filesystem:
     in >> flag;
     dirty = flag == "dirty";
     return ProcessImageName(pid) == ExeFileName(exe_name);
+}
+#endif
+
+#ifndef __EMSCRIPTEN__
+bool NavigateToSiblingApp(const char *argv0, const std::string &exe_name,
+                          std::string &message) {
+    const auto dir = InstanceDir();
+    long pid;
+    bool dirty;
+    if (!RecordedInstance(exe_name, dir, pid, dirty))
+        return LaunchSiblingApp(argv0, exe_name, "", message);
+
+#ifdef _WIN32
+    AllowSetForegroundWindow(static_cast<DWORD>(pid));
+#endif
+    std::ofstream request(FocusPath(dir, pid));
+    if (!request) {
+        message = Tf("Cannot focus {}.", exe_name);
+        return false;
+    }
+    message.clear();
+    return true;
+}
+
+bool ConsumeFocusRequest() {
+    using Clock = std::chrono::steady_clock;
+    static auto next_poll = Clock::time_point::min();
+    const auto now = Clock::now();
+    if (now < next_poll || g_registered_pid_file.empty())
+        return false;
+    next_poll = now + std::chrono::milliseconds(200);
+    std::error_code ec;
+    return std::filesystem::remove(FocusPath(g_registered_pid_file.parent_path(), OwnPid()), ec);
+}
+
+std::string FindSimulatorPreset(const char *argv0, const char *filename) {
+    const auto sibling = SiblingDir(argv0);
+    for (const auto &directory : {sibling, sibling.parent_path(), std::filesystem::current_path()}) {
+        const auto candidate = directory / "configs" / filename;
+        std::error_code ec;
+        if (std::filesystem::is_regular_file(candidate, ec))
+            return candidate.string();
+    }
+    return {};
 }
 #endif
 
@@ -286,14 +336,15 @@ bool LaunchSiblingApp(const char *argv0, const std::string &exe_name,
     warned_for.clear();
     const bool replaced = TerminatePrevious(exe_name, InstanceDir());
     std::error_code ec;
-    std::filesystem::path abs_config =
-        std::filesystem::absolute(config_path, ec);
-    if (ec)
-        abs_config = config_path;
+    std::string launch_config;
+    if (!config_path.empty()) {
+        const auto absolute = std::filesystem::absolute(config_path, ec);
+        launch_config = ec ? config_path : absolute.string();
+    }
 #ifdef _WIN32
     // No shell: CreateProcess detached, without a console window.
     std::string cmdline =
-        "\"" + exe.string() + "\" \"" + abs_config.string() + "\"";
+        "\"" + exe.string() + "\" \"" + launch_config + "\"";
     STARTUPINFOA si{};
     si.cb = sizeof(si);
     PROCESS_INFORMATION pi{};
@@ -306,26 +357,25 @@ bool LaunchSiblingApp(const char *argv0, const std::string &exe_name,
     }
     CloseHandle(pi.hThread);
     CloseHandle(pi.hProcess);
-    message = replaced
-                  ? Tf("Launched {} with {}. The previous window was closed.", exe_name,
-                       abs_config.string())
-                  : Tf("Launched {} with {}.", exe_name, abs_config.string());
-    return true;
 #else
     const std::string command = ShellQuote(exe.string()) + " " +
-                                ShellQuote(abs_config.string()) +
+                                ShellQuote(launch_config) +
                                 " >/dev/null 2>&1 &";
     const int rc = std::system(command.c_str());
     if (rc != 0) {
         message = Tf("Failed to launch {} (shell returned {}).", exe_name, rc);
         return false;
     }
+#endif
+    if (config_path.empty()) {
+        message.clear();
+        return true;
+    }
     message = replaced
                   ? Tf("Launched {} with {}. The previous window was closed.", exe_name,
-                       abs_config.string())
-                  : Tf("Launched {} with {}.", exe_name, abs_config.string());
+                       launch_config)
+                  : Tf("Launched {} with {}.", exe_name, launch_config);
     return true;
-#endif
 }
 
 } // namespace AppLauncher

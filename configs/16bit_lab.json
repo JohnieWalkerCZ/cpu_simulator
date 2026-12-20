@@ -23,6 +23,17 @@
         "bit": 3,
         "name": "N",
         "type": "negative"
+      },
+      {
+        "bit": 4,
+        "expression": "(res & 1) == 0",
+        "name": "EVEN",
+        "type": "even"
+      },
+      {
+        "bit": 5,
+        "name": "H",
+        "type": "half_carry"
       }
     ],
     "operations": [
@@ -31,6 +42,8 @@
         "expression": "a + b",
         "flag_rules": {
           "C": "carry_add",
+          "EVEN": "",
+          "H": "((a & 0xF) + (b & 0xF)) > 0xF",
           "N": "result_negative",
           "O": "overflow_add",
           "Z": "result_zero"

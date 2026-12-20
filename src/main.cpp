@@ -13,11 +13,7 @@
 #include "ui/ui_stack_frame_explorer.hpp"
 #include "ui/web_platform.hpp"
 #include <SDL.h>
-#include <cctype>
-#include <cstdio>
 #include <filesystem>
-#include <fstream>
-#include <sstream>
 #include <functional>
 #include <iostream>
 #include <mutex>
@@ -57,6 +53,23 @@ static void BuildDefaultLayout(ImGuiID dockspace, ImVec2 size) {
     ImGui::DockBuilderFinish(dockspace);
 }
 
+static void BuildTeachingLayout(ImGuiID dockspace, ImVec2 size) {
+    ImGui::DockBuilderAddNode(dockspace, ImGuiDockNodeFlags_DockSpace);
+    ImGui::DockBuilderSetNodeSize(dockspace, size);
+    ImGuiID schematic = dockspace;
+    ImGuiID assembler = ImGui::DockBuilderSplitNode(schematic, ImGuiDir_Right, 0.37f,
+                                                    nullptr, &schematic);
+    ImGuiID registers = ImGui::DockBuilderSplitNode(assembler, ImGuiDir_Down, 0.27f,
+                                                    nullptr, &assembler);
+    ImGuiID execution = ImGui::DockBuilderSplitNode(assembler, ImGuiDir_Down, 0.53f,
+                                                    nullptr, &assembler);
+    ImGui::DockBuilderDockWindow(I18n::WinId("TeachingSchematic"), schematic);
+    ImGui::DockBuilderDockWindow(I18n::WinId("TeachingAssembler"), assembler);
+    ImGui::DockBuilderDockWindow(I18n::WinId("TeachingProgramExecution"), execution);
+    ImGui::DockBuilderDockWindow(I18n::WinId("TeachingRegisters"), registers);
+    ImGui::DockBuilderFinish(dockspace);
+}
+
 int main(int argc, char **argv) {
     I18n::Init(); // before anything that creates translated messages
 #ifdef __EMSCRIPTEN__
@@ -64,11 +77,12 @@ int main(int argc, char **argv) {
     const std::string config_path =
         argc >= 2 ? argv[1] : WebPlatform::StartupConfigPath("/configs/8bit.json");
 #else
-    if (argc < 2) {
+    const std::string config_path = argc >= 2 && argv[1][0] != '\0'
+                                        ? argv[1] : AppLauncher::FindSimulatorPreset(argv[0]);
+    if (config_path.empty()) {
         std::cout << "Usage: cpu_sim <config.json>\n";
         return 1;
     }
-    const std::string config_path = argv[1];
 #endif
     Config cfg;
     try {
@@ -106,16 +120,6 @@ int main(int argc, char **argv) {
     Fonts::AddCzechFallback();
     ImGuiIO &io = ImGui::GetIO();
     io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
-    // An imgui.ini written before the windows got language-independent IDs
-    // ("Title###Name") would leave every window floating: rebuild the layout.
-    bool need_default_layout = !std::filesystem::exists(io.IniFilename);
-    if (!need_default_layout) {
-        std::ifstream ini(io.IniFilename);
-        std::stringstream text;
-        text << ini.rdbuf();
-        need_default_layout = text.str().find("###") == std::string::npos;
-    }
-
     ImGui_ImplSDL2_InitForOpenGL(window, gl_context);
     ImGui_ImplOpenGL3_Init(glsl_version);
 
@@ -133,37 +137,45 @@ int main(int argc, char **argv) {
     ApplyTheme(gui.active_theme);
     bool done = false;
 
-    // Guided tour. "Load a sample program" tries the register naming of the
-    // bundled configs (R0/R1, then A/B); on a custom ISA it reports the error.
-    Tour::Init("sim1", Tour::SimulatorSteps(), nullptr, [&](Tour::Action) {
-        static const char *samples[] = {"LDI R0, 5\nLDI R1, 3\nADD R0, R1\nHLT\n",
-                                        "LDI A, 5\nLDI B, 3\nADD A, B\nHLT\n"};
+    const char *argv0 = argc > 0 ? argv[0] : "";
+    const auto find_preset = [&](const char *filename) -> std::string {
+#ifdef __EMSCRIPTEN__
+        return std::string("/configs/") + filename;
+#else
+        return AppLauncher::FindSimulatorPreset(argv0, filename);
+#endif
+    };
+    bool teaching = true;
+#ifdef __EMSCRIPTEN__
+    teaching = !WebPlatform::AdvancedModeRequestedByUrl();
+#endif
+    std::string navigation_message;
+#ifndef __EMSCRIPTEN__
+    bool home = false;
+#endif
+    // A handoff can have the same filename as the preset, but lives in /shared.
+    const auto preset_path = std::filesystem::path(config_path).lexically_normal();
+    const std::string preset_filename = preset_path.filename().string();
+    std::error_code preset_error;
+    const bool is_preset = std::filesystem::equivalent(preset_path,
+                                      find_preset(preset_filename.c_str()), preset_error);
+    const std::string active_preset = is_preset ? preset_filename : "";
+    if (active_preset == "8bit.json" && cfg.name == "8-Bit")
+        AssembleAndLoad(cpu, gui, p_state, kAdditionSample, true);
+
+    Tour::Init(teaching ? "sim-simplified1" : "sim1",
+               teaching ? Tour::SimplifiedSimulatorSteps() : Tour::SimulatorSteps(),
+               nullptr, [&](Tour::Action) {
         std::lock_guard<std::mutex> lock(gui.cpu_mutex);
-        for (const char *source : samples) {
-            try {
-                Assembler assembler(cpu.get_config());
-                auto machine_code = assembler.assemble(source, 0);
-                std::snprintf(gui.asm_source, sizeof(gui.asm_source), "%s", source);
-                cpu.load_program(machine_code, 0);
-                cpu.reset();
-                gui.history.clear();
-                gui.stack_frames = StackFrameState();
-                ResetPeripheralsState(cpu.get_config(), p_state);
-                gui.asm_status = Tf("Success! Compiled {} memory units.", machine_code.size());
-                gui.asm_error = false;
-                Tour::S().action_result.clear();
-                return;
-            } catch (const std::exception &e) {
-                gui.asm_status = std::string("Sample program does not fit this CPU: ") + e.what();
-                gui.asm_error = true;
-            }
+        if (AssembleAndLoad(cpu, gui, p_state, kAdditionSample, true) ||
+            AssembleAndLoad(cpu, gui, p_state, kAdditionSampleAB, true)) {
+            Tour::S().action_result.clear();
+            return;
         }
         Tour::S().action_result = Tour::Tr(
-            "Ukázka se na tento procesor nehodí (jeho instrukční sada ji neumí přeložit). "
-            "Napište vlastní program podle tabulky instrukcí vpravo.",
-            "The sample does not fit this CPU (its instruction set cannot assemble it). "
-            "Write your own program using the instruction table on the right.");
-    });
+            "Ukázku nelze přeložit pro tento procesor. Napište vlastní program podle tabulky instrukcí.",
+            "The sample cannot be assembled for this processor. Write your own program using the instruction table.");
+    }, false);
 
     // CPU execution runs on a background thread (RunCPUWorkerLoop) so that
     // high clock_speed settings can step as fast as requested without
@@ -175,10 +187,14 @@ int main(int argc, char **argv) {
     std::thread cpu_worker(RunCPUWorkerLoop, std::ref(cpu), std::ref(gui));
 #endif
 
-    const char *argv0 = argc > 0 ? argv[0] : "";
     std::function<void()> frame = [&]() {
 #ifdef __EMSCRIPTEN__
         WebPlatform::FollowBrowserWindowSize(window);
+#else
+        if (AppLauncher::ConsumeFocusRequest()) {
+            home = false;
+            SDL_RaiseWindow(window);
+        }
 #endif
         SDL_Event event;
         while (SDL_PollEvent(&event)) {
@@ -197,34 +213,103 @@ int main(int argc, char **argv) {
         ImGui_ImplSDL2_NewFrame();
         ImGui::NewFrame();
 
-        const ImGuiID dockspace = ImGui::DockSpaceOverViewport(0, ImGui::GetMainViewport());
-        if (need_default_layout) {
-            BuildDefaultLayout(dockspace, ImGui::GetMainViewport()->Size);
-            need_default_layout = false;
-        }
-
+#ifdef __EMSCRIPTEN__
+        const auto destination = DrawWorkspaceNavigation(WorkspacePage::Simulator);
+        if (destination == WorkspacePage::Home)
+            WebPlatform::NavigateTo("index");
+        if (destination == WorkspacePage::Configurator)
+            WebPlatform::NavigateTo("cpu_configurator");
+        const bool show_workspace = true;
+#else
+        auto destination = DrawWorkspaceNavigation(home ? WorkspacePage::Home
+                                                        : WorkspacePage::Simulator);
+        if (destination == WorkspacePage::Home)
+            destination = DrawWorkspaceHome();
+        if (destination == WorkspacePage::Configurator)
+            AppLauncher::NavigateToSiblingApp(argv0, "cpu_configurator", navigation_message);
+        else
+            home = destination == WorkspacePage::Home;
+        const bool show_workspace = !home;
+#endif
         {
             std::lock_guard<std::mutex> lock(gui.cpu_mutex);
 #ifdef __EMSCRIPTEN__
             RunStepsForFrame(cpu, gui, delta_time);
 #endif
-
             UpdateHighlights(cpu, gui.highlighter, delta_time);
             UpdateStackFrameTracking(cpu, gui);
 
-            UI_ControlTower(cpu, gui, p_state, config_path, argv0);
-            UI_RegisterFile(cpu, gui); // Pass GUIState
-            UI_ALUMonitor(cpu);
-            UI_MemoryView(cpu, gui);
-            UI_StackFrameExplorer(cpu, gui);
-            UI_FlashROMView(cpu, gui);
-            // Tab order of the bottom-centre dock follows submission order on
-            // the first run: Live Assembler, Program Execution, Micro-op Pipeline.
-            UI_Assembler(cpu, gui, p_state);
-            UI_ProgramView(cpu, gui);
-            UI_MicrocodePipeline(cpu);
-            UI_Peripherals(cpu, cfg, p_state);
-            UI_SystemSchematic(cpu, gui); // Pass GUIState
+            if (show_workspace) {
+                const bool was_teaching = teaching;
+                const char *preset = DrawSimulationToolbar(cpu, gui, p_state, teaching,
+                                                          navigation_message, active_preset);
+                if (teaching != was_teaching) {
+                    Tour::S().id = teaching ? "sim-simplified1" : "sim1";
+                    Tour::S().steps = teaching ? Tour::SimplifiedSimulatorSteps()
+                                               : Tour::SimulatorSteps();
+                }
+                if (preset) {
+                    try {
+                        const std::string path = find_preset(preset);
+                        if (!Config::from_file(path).validate())
+                            throw std::runtime_error(T("Invalid configuration."));
+#ifdef __EMSCRIPTEN__
+                        WebPlatform::LoadSimulatorPreset(preset, !teaching);
+#else
+                        if (AppLauncher::LaunchSiblingApp(argv0, "cpu_sim", path, navigation_message))
+                            done = true;
+#endif
+                    } catch (const std::exception &e) {
+                        navigation_message = Tf("Cannot load preset {}: {}", preset, e.what());
+                    }
+                }
+            }
+
+            const ImGuiViewport *viewport = ImGui::GetMainViewport();
+            const ImGuiID advanced_dock = WorkspaceDockId(*viewport);
+            // Use a new teaching layout so saved three-panel layouts gain the execution window.
+            const ImGuiID teaching_dock = ImHashStr("TeachingDockSpaceV2");
+            const bool show_teaching = teaching;
+            const ImGuiID active_dock = show_teaching ? teaching_dock : advanced_dock;
+            for (const ImGuiID dock : {advanced_dock, teaching_dock}) {
+                if ((!show_workspace || dock != active_dock) && ImGui::DockBuilderGetNode(dock))
+                    ImGui::DockSpace(dock, ImVec2(0, 0), ImGuiDockNodeFlags_KeepAliveOnly);
+            }
+            if (show_workspace) {
+                if (!ImGui::DockBuilderGetNode(active_dock)) {
+                    if (show_teaching)
+                        BuildTeachingLayout(active_dock, viewport->WorkSize);
+                    else
+                        BuildDefaultLayout(active_dock, viewport->WorkSize);
+                }
+                ImGui::DockSpaceOverViewport(active_dock, viewport,
+                    show_teaching ? ImGuiDockNodeFlags_NoDockingSplit |
+                                        ImGuiDockNodeFlags_NoUndocking
+                                  : ImGuiDockNodeFlags_None);
+
+                if (!show_teaching) {
+                    UI_ControlTower(cpu, gui, p_state, config_path, argv0);
+                }
+                UI_RegisterFile(cpu, gui, show_teaching);
+                if (!show_teaching) {
+                    UI_ALUMonitor(cpu);
+                    UI_MemoryView(cpu, gui);
+                    UI_StackFrameExplorer(cpu, gui);
+                    UI_FlashROMView(cpu, gui);
+                }
+                UI_Assembler(cpu, gui, p_state, show_teaching);
+                UI_ProgramView(cpu, gui, show_teaching);
+                if (!show_teaching) {
+                    UI_MicrocodePipeline(cpu, gui.execution_focus == GUIState::ExecutionFocus::Microcode);
+                } else if (!cfg.peripherals.empty()) {
+                    if (const ImGuiWindow *registers =
+                            ImGui::FindWindowByName(I18n::WinId("TeachingRegisters")))
+                        ImGui::SetNextWindowDockID(registers->DockId, ImGuiCond_FirstUseEver);
+                }
+                UI_Peripherals(cpu, cfg, p_state, show_teaching);
+                UI_SystemSchematic(cpu, gui, show_teaching);
+                gui.execution_focus = GUIState::ExecutionFocus::None;
+            }
         }
         Tour::Draw(); // after the windows, outside the CPU lock (the action takes it)
 

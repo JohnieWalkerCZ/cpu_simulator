@@ -7,12 +7,10 @@
 #include "ui/tour_steps.hpp"
 #include "ui/ui_common.hpp"
 #include "ui/ui_configurator.hpp"
+#include "ui/ui_navigation.hpp"
 #include "ui/web_platform.hpp"
 #include <SDL.h>
 #include <cstdlib>
-#include <filesystem>
-#include <fstream>
-#include <sstream>
 #include <functional>
 #include <iostream>
 #ifdef __EMSCRIPTEN__
@@ -90,27 +88,28 @@ int main(int argc, char **argv) {
     ImGuiIO &io = ImGui::GetIO();
     io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
     io.FontGlobalScale = static_cast<float>(state.settings.ui_scale);
-    // First run (no imgui.ini yet, always in the browser): the configurator
-    // window fills the whole window instead of floating at its default size.
-    bool need_default_layout = !std::filesystem::exists(io.IniFilename);
-    if (!need_default_layout) {
-        std::ifstream ini(io.IniFilename);
-        std::stringstream text;
-        text << ini.rdbuf();
-        need_default_layout = text.str().find("###") == std::string::npos;
-    }
+    io.IniFilename = "imgui-configurator.ini";
 
     ImGui_ImplSDL2_InitForOpenGL(window, gl_context);
     ImGui_ImplOpenGL3_Init(glsl_version);
 
     ApplyTheme(state.theme);
     bool done = false;
+#ifndef __EMSCRIPTEN__
+    bool home = false;
+    std::string navigation_message;
+#endif
     Tour::Init("cfg1", Tour::ConfiguratorSteps(),
                [&state](const char *tab) { state.goto_tab = tab; });
 
     std::function<void()> frame = [&]() {
 #ifdef __EMSCRIPTEN__
         WebPlatform::FollowBrowserWindowSize(window);
+#else
+        if (AppLauncher::ConsumeFocusRequest()) {
+            home = false;
+            SDL_RaiseWindow(window);
+        }
 #endif
         SDL_Event event;
         while (SDL_PollEvent(&event)) {
@@ -130,13 +129,51 @@ int main(int argc, char **argv) {
         ImGui_ImplSDL2_NewFrame();
         ImGui::NewFrame();
 
-        const ImGuiID dockspace = ImGui::DockSpaceOverViewport(0, ImGui::GetMainViewport());
-        if (need_default_layout) {
-            ImGui::DockBuilderDockWindow(I18n::WinId("CPU Configurator"), dockspace);
-            ImGui::DockBuilderFinish(dockspace);
-            need_default_layout = false;
+#ifdef __EMSCRIPTEN__
+        const auto destination = DrawWorkspaceNavigation(WorkspacePage::Configurator);
+        if (destination == WorkspacePage::Home)
+            WebPlatform::NavigateTo("index");
+        if (destination == WorkspacePage::Simulator)
+            WebPlatform::NavigateTo("cpu_sim");
+        const bool show_workspace = true;
+#else
+        auto destination = DrawWorkspaceNavigation(home ? WorkspacePage::Home
+                                                        : WorkspacePage::Configurator);
+        if (destination == WorkspacePage::Home)
+            destination = DrawWorkspaceHome();
+        if (destination == WorkspacePage::Simulator) {
+            AppLauncher::NavigateToSiblingApp(state.argv0.c_str(), "cpu_sim", navigation_message);
+            home = false;
+        } else {
+            home = destination == WorkspacePage::Home;
         }
-        UI_Configurator(state);
+        const bool show_workspace = !home || state.quit_requested;
+#endif
+        const ImGuiID dockspace = WorkspaceDockId(*ImGui::GetMainViewport());
+        if (show_workspace) {
+            if (BeginWorkspaceToolbar("##ConfiguratorToolbar")) {
+                const bool launch = ImGui::Button(T("Run simulator with configuration"));
+                Tour::Anchor("#launch");
+                if (launch)
+                    ConfiguratorDetail::LaunchConfiguredSimulator(state);
+#ifndef __EMSCRIPTEN__
+                if (!navigation_message.empty()) {
+                    ImGui::SameLine();
+                    ImGui::TextUnformatted(navigation_message.c_str());
+                }
+#endif
+            }
+            ImGui::End();
+            if (!ImGui::DockBuilderGetNode(dockspace)) {
+                ImGui::DockBuilderAddNode(dockspace, ImGuiDockNodeFlags_DockSpace);
+                ImGui::DockBuilderDockWindow(I18n::WinId("CPU Configurator"), dockspace);
+                ImGui::DockBuilderFinish(dockspace);
+            }
+            ImGui::DockSpaceOverViewport(dockspace);
+            UI_Configurator(state);
+        } else if (ImGui::DockBuilderGetNode(dockspace)) {
+            ImGui::DockSpace(dockspace, ImVec2(0, 0), ImGuiDockNodeFlags_KeepAliveOnly);
+        }
         static bool reported_dirty = false;
         if (state.dirty != reported_dirty) {
             reported_dirty = state.dirty;

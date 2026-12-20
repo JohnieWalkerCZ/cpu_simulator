@@ -119,6 +119,9 @@ struct GUIState {
     char asm_source[8 * 1000] = "HLT";
     std::string asm_status = "";
     bool asm_error = false;
+    bool sample_loaded = false;
+    enum class ExecutionFocus { None, Instructions, Microcode };
+    ExecutionFocus execution_focus = ExecutionFocus::None;
 
     std::string cpu_error_message = "";
 
@@ -821,8 +824,12 @@ inline void CaptureSnapshot(CPU &cpu, GUIState &gui) { gui.history.record(cpu); 
 // timeline and turns exceptions into a hardware fault. Returns false when
 // the CPU is not (or no longer) running. Caller holds gui.cpu_mutex.
 inline bool RunOneStep(CPU &cpu, GUIState &gui) {
-    if (!gui.is_running.load() || cpu.is_halted() || !gui.cpu_error_message.empty())
+    if (!gui.is_running.load())
         return false;
+    if (cpu.is_halted() || !gui.cpu_error_message.empty()) {
+        gui.is_running = false;
+        return false;
+    }
 
     if (cpu.get_executor().get_state() == ExecutionState::FETCH) {
         word_t pc = cpu.get_registers().get_pc();
@@ -846,6 +853,8 @@ inline bool RunOneStep(CPU &cpu, GUIState &gui) {
         gui.cpu_error_message = e.what();
         return false;
     }
+    if (cpu.is_halted())
+        gui.is_running = false;
     return true;
 }
 

@@ -1,5 +1,6 @@
 #pragma once
 #include "ui_common.hpp"
+#include "ui_microcode_pipeline.hpp"
 
 inline void UI_MemoryView(CPU &cpu, GUIState &gui) {
     ImGui::Begin(I18n::Win("Memory Explorer"));
@@ -68,12 +69,9 @@ inline void UI_MemoryView(CPU &cpu, GUIState &gui) {
     ImGui::End();
 }
 
-inline void UI_ProgramView(CPU &cpu, GUIState &gui) {
-    ImGui::Begin(I18n::Win("Program Execution"));
-
+inline void DrawProgramExecution(CPU &cpu, GUIState &gui) {
     if (cpu.get_code().empty()) {
         ImGui::TextDisabled("%s", T("No program currently loaded."));
-        ImGui::End();
         return;
     }
 
@@ -223,6 +221,38 @@ inline void UI_ProgramView(CPU &cpu, GUIState &gui) {
         curr_addr += units * unit_bytes;
     }
 
+}
+
+inline void UI_ProgramView(CPU &cpu, GUIState &gui, bool teaching = false) {
+    const bool focus_instructions = gui.execution_focus == GUIState::ExecutionFocus::Instructions;
+    if (!teaching && focus_instructions)
+        ImGui::SetNextWindowFocus();
+    if (ImGui::Begin(I18n::Win("Program Execution", teaching ? "TeachingProgramExecution" : nullptr),
+                     nullptr, teaching ? ImGuiWindowFlags_NoMove : ImGuiWindowFlags_None)) {
+        if (!teaching) {
+            DrawProgramExecution(cpu, gui);
+        } else if (ImGui::BeginTabBar("ExecutionTabs")) {
+            const auto select_instructions = focus_instructions ? ImGuiTabItemFlags_SetSelected
+                                                                : ImGuiTabItemFlags_None;
+            if (ImGui::BeginTabItem(I18n::Win("Program Execution", "InstructionsTab"), nullptr,
+                                    select_instructions)) {
+                if (ImGui::BeginChild("InstructionList"))
+                    DrawProgramExecution(cpu, gui);
+                ImGui::EndChild();
+                ImGui::EndTabItem();
+            }
+            const auto select_microcode = gui.execution_focus == GUIState::ExecutionFocus::Microcode
+                                              ? ImGuiTabItemFlags_SetSelected : ImGuiTabItemFlags_None;
+            if (ImGui::BeginTabItem(I18n::Win("Micro-op Pipeline", "MicrocodeTab"), nullptr,
+                                    select_microcode)) {
+                if (ImGui::BeginChild("MicrocodeList"))
+                    DrawMicrocodePipeline(cpu);
+                ImGui::EndChild();
+                ImGui::EndTabItem();
+            }
+            ImGui::EndTabBar();
+        }
+    }
     ImGui::End();
 }
 

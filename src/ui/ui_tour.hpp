@@ -89,7 +89,8 @@ inline void Finish() {
 // asks for it).
 inline void Init(const std::string &id, std::vector<Step> steps,
                  std::function<void(const char *)> on_tab = nullptr,
-                 std::function<void(Action)> on_action = nullptr) {
+                 std::function<void(Action)> on_action = nullptr,
+                 bool start_on_first_run = true) {
     State &s = S();
     s.id = id;
     s.steps = std::move(steps);
@@ -100,7 +101,7 @@ inline void Init(const std::string &id, std::vector<Step> steps,
 #ifdef __EMSCRIPTEN__
     requested = WebPlatform::TourRequestedByUrl();
 #endif
-    if (requested || !I18n::Progress().is_done(id))
+    if (requested || (start_on_first_run && !I18n::Progress().is_done(id)))
         Start();
 }
 
@@ -116,7 +117,7 @@ inline void AnchorRect(const char *name, ImVec2 min, ImVec2 max) {
 inline void DrawReplayButton() {
     if (S().steps.empty())
         return;
-    if (ImGui::SmallButton(Tr("Prohlídka", "Tour"))) {
+    if (ImGui::Button(Tr("Prohlídka", "Tour"))) {
         Start();
     }
     if (ImGui::IsItemHovered())

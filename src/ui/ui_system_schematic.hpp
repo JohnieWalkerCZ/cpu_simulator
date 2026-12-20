@@ -217,10 +217,11 @@ inline std::string InstructionText(const DecodedInstruction &inst,
 
 } // namespace Schematic
 
-inline void UI_SystemSchematic(CPU &cpu, GUIState &gui) {
+inline void UI_SystemSchematic(CPU &cpu, GUIState &gui, bool teaching = false) {
     using namespace Schematic;
-    ImGui::Begin(I18n::Win("System Schematic"), nullptr,
-                 ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+    ImGui::Begin(I18n::Win("System Schematic", teaching ? "TeachingSchematic" : nullptr),
+                 nullptr, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse |
+                              (teaching ? ImGuiWindowFlags_NoMove : ImGuiWindowFlags_None));
     // Scrollable canvas; the mouse wheel zooms instead of scrolling.
     ImGui::BeginChild("SchematicCanvas", ImVec2(0, 0), false,
                       ImGuiWindowFlags_HorizontalScrollbar |

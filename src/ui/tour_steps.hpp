@@ -8,6 +8,48 @@
 
 namespace Tour {
 
+inline std::vector<Step> SimplifiedSimulatorSteps() {
+    return {
+        {"TeachingAssembler", nullptr,
+         {"Program a instrukce", "Program and instructions"},
+         {"Vlevo je zdrojový kód. Vpravo jsou instrukce a operandy vybraného procesoru. "
+          "Po úpravě kódu použijte „Přeložit a načíst program“. Ukázku součtu můžete načíst i tady.",
+          "The source editor is on the left. The table on the right lists the selected CPU's "
+          "instructions and operands. After editing, use Assemble & Load Program. You can also load the addition sample here."},
+         Action::LoadSample},
+        {"#simplified-controls", nullptr,
+         {"Ovládání běhu", "Execution controls"},
+         {"„Spustit“ provede program souvisle a „Krok instrukce“ provede jednu instrukci. "
+          "„Krok mikrooperace“ posune procesor o jeden cyklus a otevře záložku Mikrooperace. "
+          "„Obnovit“ vrátí procesor na začátek programu.",
+          "Run executes continuously and Step instruction executes one instruction. "
+          "Step micro-op advances one cycle and opens the Micro-op Pipeline tab. "
+          "Reset returns the CPU to the start of the program."},
+         Action::None},
+        {"TeachingProgramExecution", nullptr,
+         {"Která instrukce je na řadě?", "Which instruction is next?"},
+         {"Tady vidíte instrukce načtené v paměti. Zelená šipka ukazuje, které instrukci "
+          "odpovídá čítač programu. Při krokování sledujte, kam se šipka posune.",
+          "This list shows the instructions loaded in memory. The green arrow marks the "
+          "instruction at the program counter. Watch where the arrow moves as you step."},
+         Action::None},
+        {"TeachingRegisters", nullptr,
+         {"Výsledek v registrech", "Results in the registers"},
+         {"Registry ukazují hodnoty šestnáctkově i desítkově. Po instrukci ADD "
+          "najdete v cílovém registru ukázky výsledek 8.",
+          "The register table shows hexadecimal and decimal values. After ADD, "
+          "the destination register in the sample contains 8."},
+         Action::None},
+        {"TeachingSchematic", nullptr,
+         {"Schéma systému", "System schematic"},
+         {"Barevné sběrnice ukazují pohyb dat, adres a instrukcí. Pro paměť, zásobník "
+          "a mikrooperace přepněte po prohlídce na „Pokročilé“.",
+          "The coloured buses show the movement of data, addresses and instructions. "
+          "After the tour, switch to Advanced to inspect memory, the stack and micro-operations."},
+         Action::None},
+    };
+}
+
 inline std::vector<Step> SimulatorSteps() {
     return {
         {nullptr, nullptr,

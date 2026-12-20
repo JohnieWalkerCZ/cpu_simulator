@@ -20,6 +20,15 @@ namespace AppLauncher {
 bool LaunchSiblingApp(const char *argv0, const std::string &exe_name,
                       const std::string &config_path, std::string &message);
 
+#ifndef __EMSCRIPTEN__
+// Plain navigation raises a live window; sending a new model still uses
+// LaunchSiblingApp and its unsaved-changes check.
+bool NavigateToSiblingApp(const char *argv0, const std::string &exe_name,
+                          std::string &message);
+bool ConsumeFocusRequest();
+std::string FindSimulatorPreset(const char *argv0, const char *filename = "8bit.json");
+#endif
+
 // One simulator window and one configurator window: each app records its
 // process id in `<InstanceDir()>/<exe_name>.pid` (removed again at exit), and
 // LaunchSiblingApp first ends the previous instance of the app it is about to

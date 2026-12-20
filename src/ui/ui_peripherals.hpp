@@ -1,4 +1,5 @@
 #pragma once
+#include "peripheral_register_map.hpp"
 #include "ui_common.hpp"
 #include <algorithm>
 
@@ -18,15 +19,20 @@ inline int PeripheralParamInt(const PeripheralDef &def, const char *key,
 }
 
 inline void UI_Peripherals(CPU &cpu, const Config &config,
-                           PeripheralsState &p_state) {
+                           PeripheralsState &p_state, bool teaching = false) {
     if (config.peripherals.empty())
         return;
 
-    ImGui::Begin(I18n::Win("I/O Peripherals"));
+    if (!ImGui::Begin(I18n::Win("I/O Peripherals", teaching ? "TeachingPeripherals" : nullptr),
+                      nullptr, teaching ? ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoFocusOnAppearing
+                                        : ImGuiWindowFlags_None)) {
+        ImGui::End();
+        return;
+    }
 
     for (const auto &def : config.peripherals) {
-        if (ImGui::CollapsingHeader(def.name.c_str(),
-                                    ImGuiTreeNodeFlags_DefaultOpen)) {
+        if (ImGui::CollapsingHeader(def.name.c_str(), teaching ? ImGuiTreeNodeFlags_None
+                                                              : ImGuiTreeNodeFlags_DefaultOpen)) {
 
             if (def.type == "text_display") {
                 ImGui::TextDisabled(
@@ -88,6 +94,23 @@ inline void UI_Peripherals(CPU &cpu, const Config &config,
                     "%dx%d  %s  %s", buf.width, buf.height,
                     PeripheralParam(def, "format", "RGB565").c_str(),
                     regs ? "registers" : "pixels");
+
+                if (regs && ImGui::BeginTable((def.name + "_display_regs").c_str(), 2,
+                                               ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg)) {
+                    ImGui::TableSetupColumn(T("Register"));
+                    ImGui::TableSetupColumn(T("Register address"));
+                    ImGui::TableHeadersRow();
+                    for (size_t i = 0; i < IM_ARRAYSIZE(kDisplayRegisters); ++i) {
+                        ImGui::TableNextRow();
+                        ImGui::TableNextColumn();
+                        ImGui::TextUnformatted(kDisplayRegisters[i].name);
+                        if (ImGui::IsItemHovered())
+                            ImGui::SetTooltip("%s", T(kDisplayRegisters[i].purpose));
+                        ImGui::TableNextColumn();
+                        ImGui::TextUnformatted(FormatHexValue(def.address_start + i, config.addr_width).c_str());
+                    }
+                    ImGui::EndTable();
+                }
 
                 const int longest = std::max(buf.width, buf.height);
                 const int scale = PeripheralParamInt(
@@ -157,10 +180,11 @@ inline void UI_Peripherals(CPU &cpu, const Config &config,
                 if (active_dp) {
                     if (!def.registers.empty()) {
                         ImGui::Text("%s", T("Memory-Mapped Registers:"));
-                        if (ImGui::BeginTable((def.name + "_regs").c_str(), 2,
+                        if (ImGui::BeginTable((def.name + "_regs").c_str(), 3,
                                               ImGuiTableFlags_Borders |
                                                   ImGuiTableFlags_RowBg)) {
-                            ImGui::TableSetupColumn(T("Name (Offset)"));
+                            ImGui::TableSetupColumn(T("Register"));
+                            ImGui::TableSetupColumn(T("Register address"));
                             ImGui::TableSetupColumn(T("Value"));
                             ImGui::TableHeadersRow();
 
@@ -168,10 +192,14 @@ inline void UI_Peripherals(CPU &cpu, const Config &config,
                             for (const auto &rdef : def.registers) {
                                 ImGui::TableNextRow();
                                 ImGui::TableSetColumnIndex(0);
-                                ImGui::Text("%s (+%d)", rdef.name.c_str(),
-                                            rdef.offset);
+                                ImGui::TextUnformatted(rdef.name.c_str());
+                                if (ImGui::IsItemHovered())
+                                    ImGui::SetTooltip("+%d", rdef.offset);
 
                                 ImGui::TableSetColumnIndex(1);
+                                ImGui::TextUnformatted(
+                                    FormatHexValue(def.address_start + rdef.offset, config.addr_width).c_str());
+                                ImGui::TableSetColumnIndex(2);
                                 word_t val = live_regs.count(rdef.name)
                                                 ? live_regs.at(rdef.name)
                                                 : 0;

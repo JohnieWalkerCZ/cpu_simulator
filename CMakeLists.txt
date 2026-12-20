@@ -116,6 +116,7 @@ target_link_libraries(cpu_configurator cpu_core imgui SDL2::SDL2 ${OPENGL_LIBRAR
 if(EMSCRIPTEN)
     # <app>.html + .js + .wasm + .data (the configs, mounted at /configs);
     # web/index.html links both apps.
+    file(GLOB bundled_configs CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/configs/*.json")
     foreach(app cpu_sim cpu_configurator)
         set_target_properties(${app} PROPERTIES SUFFIX ".html")
         target_link_options(${app} PRIVATE
@@ -124,7 +125,8 @@ if(EMSCRIPTEN)
             --preload-file ${CMAKE_CURRENT_SOURCE_DIR}/configs@/configs
             --shell-file ${CMAKE_CURRENT_SOURCE_DIR}/web/shell.html)
         set_property(TARGET ${app} APPEND PROPERTY LINK_DEPENDS
-            ${CMAKE_CURRENT_SOURCE_DIR}/web/shell.html)
+            ${CMAKE_CURRENT_SOURCE_DIR}/web/shell.html
+            ${bundled_configs})
     endforeach()
     configure_file(${CMAKE_CURRENT_SOURCE_DIR}/web/index.html
                    ${CMAKE_CURRENT_BINARY_DIR}/index.html COPYONLY)

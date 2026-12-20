@@ -168,11 +168,11 @@ namespace I18n {
 // name ("Živý assembler###Live Assembler"), so docking and saved layouts do
 // not depend on the language. Code that refers to a window by name (docking,
 // focus, FindWindowByName) uses WinId(): "###Live Assembler".
-inline const char *Win(const char *en) {
+inline const char *Win(const char *en, const char *id = nullptr) {
     static std::string ring[16];
     static unsigned next = 0;
     std::string &slot = ring[next++ % 16];
-    slot = std::string(T(en)) + "###" + en;
+    slot = std::string(T(en)) + "###" + (id ? id : en);
     return slot.c_str();
 }
 
