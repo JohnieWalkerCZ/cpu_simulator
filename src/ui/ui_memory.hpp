@@ -210,9 +210,6 @@ inline void DrawProgramExecution(CPU &cpu, GUIState &gui) {
             ImGui::Text("-> %s: %s", FormatHexValue(curr_addr, config.addr_width).c_str(),
                        asm_line.c_str());
             ImGui::PopStyleColor();
-
-            if (ImGui::GetScrollY() >= ImGui::GetScrollMaxY())
-                ImGui::SetScrollHereY(0.5f);
         } else {
             ImGui::Text("   %s: %s", FormatHexValue(curr_addr, config.addr_width).c_str(),
                        asm_line.c_str());
