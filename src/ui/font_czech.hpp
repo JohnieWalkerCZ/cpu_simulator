@@ -6796,8 +6796,10 @@ inline void AddCzechFallback() {
     ImFontConfig config;
     config.MergeMode = true;
     config.FontDataOwnedByAtlas = false; // static data
+    // The vector default uses an implicit reference size. Merge at the
+    // same scale: ImGui 1.92 rejects mixing in an explicit reference size.
     io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char *>(kRobotoMedium),
-                                   static_cast<int>(sizeof(kRobotoMedium)), 13.0f, &config);
+                                   static_cast<int>(sizeof(kRobotoMedium)), 0.0f, &config);
 }
 
 } // namespace Fonts

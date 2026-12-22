@@ -9,6 +9,17 @@
 #include <cstdint>
 #include <exception>
 
+inline void SimulationTooltip(const char *text) {
+    if (ImGui::BeginTooltip()) {
+        const float width = std::min(ImGui::GetFontSize() * 28.0f,
+                                     ImGui::GetMainViewport()->Size.x * .8f);
+        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width);
+        ImGui::TextUnformatted(text);
+        ImGui::PopTextWrapPos();
+        ImGui::EndTooltip();
+    }
+}
+
 inline void DrawStepControl(CPU &cpu, GUIState &state, const char *label, bool micro_op) {
     ImGui::BeginDisabled(!state.ready() || state.is_running || cpu.is_halted() ||
                          !state.cpu_error_message.empty());
@@ -29,7 +40,7 @@ inline void DrawStepControl(CPU &cpu, GUIState &state, const char *label, bool m
     }
     ImGui::EndDisabled();
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-        ImGui::SetTooltip("%s", !state.ready() ? T("Prepare the code in the editor first.") :
+        SimulationTooltip(!state.ready() ? T("Prepare the code in the editor first.") :
             T("One instruction runs a command. A micro-op step advances one clock cycle."));
 }
 
@@ -46,7 +57,7 @@ inline void DrawInstructionControls(CPU &cpu, GUIState &state, bool teaching = f
             state.is_running = true;
         ImGui::EndDisabled();
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled) && !state.ready())
-            ImGui::SetTooltip("%s", T("Prepare the code in the editor first."));
+            SimulationTooltip(T("Prepare the code in the editor first."));
     }
 
     if (teaching) ImGui::SameLine();
@@ -67,7 +78,7 @@ inline void DrawResetControl(CPU &cpu, GUIState &state, PeripheralsState &p_stat
         cpu.get_executor().clear_trace();
     }
     if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("%s", T("Restart clears the history and restores the loaded program. Your code stays in the editor."));
+        SimulationTooltip(T("Restart clears the history and restores the loaded program. Your code stays in the editor."));
 }
 
 inline void AfterTimeTravel(GUIState &state) {
@@ -143,7 +154,7 @@ inline const char *DrawSimulationToolbar(CPU &cpu, GUIState &gui, PeripheralsSta
         }
         ImGui::EndDisabled();
         if (ImGui::IsItemHovered())
-            ImGui::SetTooltip("%s", T("Select a processor preset"));
+            SimulationTooltip(T("Select a processor preset"));
         ImGui::SameLine();
 
         I18n::DrawLanguageCombo();
@@ -191,7 +202,7 @@ inline const char *DrawSimulationToolbar(CPU &cpu, GUIState &gui, PeripheralsSta
             if (!gui.cpu_error_message.empty()) {
                 ImGui::TextColored(ImVec4(1, 0.45f, 0.45f, 1), "%s", T("HARDWARE FAULT:"));
                 if (ImGui::IsItemHovered())
-                    ImGui::SetTooltip("%s", gui.cpu_error_message.c_str());
+                    SimulationTooltip(gui.cpu_error_message.c_str());
             } else if (cpu.is_halted()) {
                 ImGui::TextUnformatted(T("Program finished"));
             }
@@ -203,6 +214,37 @@ inline const char *DrawSimulationToolbar(CPU &cpu, GUIState &gui, PeripheralsSta
     }
     ImGui::End();
     return selected_preset;
+}
+
+// Optional detail: no extra controls in the beginner's default view.
+inline void DrawInterruptGuide(const CPU &cpu) {
+    if (!ImGui::TreeNode(T("Interrupts and processor modes")))
+        return;
+    const auto &cfg = cpu.get_config();
+    const auto &ex = cpu.get_executor();
+    ImGui::TextWrapped("%s", Learning::InterruptStatus(cfg, ex).c_str());
+    if (cfg.interrupts_enabled) {
+        ImGui::TextWrapped("%s", T("At an instruction boundary, the pending interrupt redirects the program counter to its handler. If a stack pointer exists, the return address is saved on the stack."));
+        if (!cfg.interrupt_vectors.empty()) {
+            ImGui::TextWrapped("%s", T("Only one request is kept. A higher priority replaces it; equal priority does not."));
+            for (const auto &v : cfg.interrupt_vectors) {
+                ImGui::Bullet();
+                ImGui::TextWrapped("%s", Tf("IRQ {}: address {}, priority {}, {}",
+                    v.id, word_to_dec_string(v.address), v.priority,
+                    v.maskable && cfg.interrupts_masked ? T("masked") : T("not masked")).c_str());
+            }
+        } else {
+            ImGui::TextWrapped("%s", T("No vectors are configured. The interrupt ID itself is the handler address."));
+        }
+    }
+    ImGui::Separator();
+    if (cfg.privilege.enabled) {
+        ImGui::TextWrapped("%s", ex.privileged_mode() ? T("Processor mode: privileged") : T("Processor mode: user"));
+        ImGui::TextWrapped("%s", T("A micro-operation marked privileged raises a fault in user mode. Servicing an interrupt does not change mode."));
+    } else {
+        ImGui::TextWrapped("%s", T("Privilege checks are disabled on this processor."));
+    }
+    ImGui::TreePop();
 }
 
 inline void UI_ControlTower(CPU &cpu, GUIState &state,
@@ -236,13 +278,16 @@ inline void UI_ControlTower(CPU &cpu, GUIState &state,
         }
         ImGui::SameLine();
         ImGui::Text(T("Timeline: cycle %d"), cycle);
-        if (!live) {
+        if (!live && state.history.cursor() + 1 < state.history.size()) {
             ImGui::SameLine();
             if (ImGui::SmallButton(T("Latest"))) {
                 state.history.seek(cpu, state.history.size() - 1);
                 AfterTimeTravel(state);
             }
         }
+        if (!live && std::any_of(cpu.get_config().peripherals.begin(), cpu.get_config().peripherals.end(),
+            [](const PeripheralDef &device) { return device.type != "declarative"; }))
+            ImGui::TextWrapped("%s", T("The timeline restores the CPU and declarative devices. Display contents and keyboard input are not rewound."));
     }
 
     if (!state.cpu_error_message.empty()) {
@@ -274,6 +319,8 @@ inline void UI_ControlTower(CPU &cpu, GUIState &state,
 
     ImGui::Separator();
     ImGui::Text(T("Total Cycles: %d"), cpu.get_executor().get_total_cycles());
+
+    DrawInterruptGuide(cpu);
 
     auto exec_state = cpu.get_executor().get_state();
     const char *state_str = "UNKNOWN";

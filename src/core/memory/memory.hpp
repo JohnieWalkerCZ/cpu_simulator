@@ -30,9 +30,11 @@ class Memory {
     // time -- only pages that are actually written ever get a backing
     // buffer. Pages are keyed by word_t since addr_width can exceed 64 bits.
     using PageTable = std::unordered_map<word_t, std::vector<uint8_t>, WordHash>;
+    using TranslationCache = std::unordered_map<word_t, word_t, WordHash>;
 
     struct CacheLine {
         bool valid = false;
+        bool instruction_space = false; // false for unified and Harvard data
         word_t tag = 0;
         std::vector<uint8_t> data;
     };
@@ -58,6 +60,7 @@ class Memory {
         PageTable instruction_pages;
         std::vector<CacheLine> cache;
         Statistics statistics;
+        TranslationCache tlb;
     };
 
     Memory(const Config &cfg);
@@ -121,7 +124,7 @@ class Memory {
     int tlb_entries_;
     std::vector<PageMappingDef> page_mappings_;
     CacheConfig cache_config_;
-    mutable std::unordered_map<word_t, word_t, WordHash> tlb_;
+    mutable TranslationCache tlb_;
     mutable std::vector<CacheLine> cache_;
     mutable Statistics statistics_;
     word_t mask_;
@@ -138,6 +141,7 @@ class Memory {
     static void write_page_byte(PageTable &pages, word_t address,
                                  uint8_t value);
     word_t translate(word_t address, bool is_execute, bool is_write) const;
+    CacheLine &cached_line(const PageTable &pages, word_t address) const;
     uint8_t read_cached_byte(const PageTable &pages, word_t address) const;
     void write_cached_byte(PageTable &pages, word_t address, uint8_t value);
 };

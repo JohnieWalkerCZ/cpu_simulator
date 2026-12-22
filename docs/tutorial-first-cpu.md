@@ -30,7 +30,7 @@ An instruction is defined by an **encoding** (which bits mean what) and **microc
 ## Step 1: start from `tiny4`
 
 1. In the top bar click the **tiny4** preset.
-2. Click **Save As** and save it as `my_cpu.json`.
+2. Enter `my_cpu.json` in the **File:** field and choose **Save As** to keep a separate copy.
 
 `tiny4` has two 4-bit registers `A` and `B`, a program counter `PC`, a `FLAGS` register and three instructions: `MOV`, `ADD`, `HLT`. Open the **Instructions** tab and select `ADD`. Its encoding is `1, dest, src`: opcode 1, then two register fields. Its single micro-operation is an `alu` step: compute `ADD_OP` on `@dest` and `@src` and store the result in `@dest`, updating the flags. `@dest` and `@src` mean "whatever register the instruction names".
 
@@ -72,11 +72,11 @@ The preview under each instruction shows its assembly form, for example `LDI des
 
 ## Step 6: check and launch
 
-Open the **Problems** tab. It must be empty. If not, click a problem to jump to the field. Then click **Launch Simulator** (it saves first).
+Open **Problems** and fix any errors; click a problem to jump to its field. Review any warnings and choose **Run simulator with configuration** (it saves first).
 
 ## Step 7: run a program
 
-In the simulator open the **Live Assembler** window, paste this program and click **Assemble & Load Program**:
+In the simulator open **Live Assembler**, paste this program and click **Prepare program**:
 
 ```asm
 LDI A, 0        ; A = 0 (the sum)
@@ -89,7 +89,7 @@ JNZ loop        ; repeat while C is not 0
 HLT
 ```
 
-Use **STEP INST** to run one instruction at a time, **STEP UOP** to run one micro-operation at a time, or **RUN**. Watch the **Register File**: `A` goes 0, 5, 10, 15 and `C` goes 3, 2, 1, 0. The program finishes after 13 instructions (3 setup, 3 loop iterations of 3 instructions, 1 halt) with `A = 15`.
+Use **Next instruction** for one instruction, **Next micro-op** for one clock cycle, or **Run program** for continuous execution. Watch the registers: `A` goes 0, 5, 10, 15 and `C` goes 3, 2, 1, 0. The program finishes after 13 instructions (3 setup, 3 loop iterations of 3 instructions, 1 halt) with `A = 15`.
 
 Things worth noticing:
 
@@ -109,4 +109,4 @@ Things worth noticing:
 
 - **Unknown instruction** in the assembler: the instruction name or the operand kinds (register versus number) do not match any definition. `LDI A, B` fails because `LDI` expects a number last.
 - **Memory Protection Fault** while running: a segment forbids that read, write or execute, or the address belongs to no segment. An address beyond the memory size gives a *Memory Access Violation* instead.
-- **Launch Simulator is disabled**: the Problems tab lists what is invalid.
+- **The simulator won't launch**: the Problems tab lists what is invalid. See also the [simulator guide](simulator-guide.md).

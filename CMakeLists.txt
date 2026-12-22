@@ -157,6 +157,7 @@ add_executable(test_config_parser
 )
 target_link_libraries(test_config_parser PRIVATE cpu_core)
 add_test(NAME test_config_parser COMMAND test_config_parser)
+set_tests_properties(test_config_parser PROPERTIES WORKING_DIRECTORY "${TEST_WORKING_DIR}")
 
 # Pixel formats and display peripheral validation
 add_executable(test_pixel_format
@@ -441,3 +442,14 @@ add_test(NAME grade_mul_instruction_example
             ${CMAKE_CURRENT_SOURCE_DIR}/examples/autograder/mul_instruction/submissions)
 set_tests_properties(grade_mul_instruction_example PROPERTIES PASS_REGULAR_EXPRESSION
     "cheater: 0 / 4\n    - 6 x 7: changed a locked part of the CPU: /alu/operations/0/latency\n.*  good: 4 / 4\n  wrong: 0 / 4\n")
+
+# Configurator document recovery and the browser shell can be checked without
+# starting either GUI. The JavaScript test is optional when Node is absent.
+add_executable(test_configurator_recovery tests/test_configurator_recovery.cpp)
+target_link_libraries(test_configurator_recovery PRIVATE cpu_core imgui SDL2::SDL2)
+add_test(NAME test_configurator_recovery COMMAND test_configurator_recovery)
+find_program(CPU_SANDBOX_NODE NAMES node nodejs)
+if(CPU_SANDBOX_NODE AND NOT EMSCRIPTEN)
+    add_test(NAME test_web_shell
+        COMMAND "${CPU_SANDBOX_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_web_shell.cjs")
+endif()

@@ -60,6 +60,14 @@ inline void DrawMicrocodePipeline(CPU &cpu) {
                            Learning::Describe(cfg, def->microcode[i], fields).c_str());
         if (next)
             ImGui::PopStyleColor();
+        if (const char *hint = Learning::ActionHint(def->microcode[i])) {
+            ImGui::PushID(static_cast<int>(i));
+            if (ImGui::TreeNode(T("How this step works"))) {
+                ImGui::TextWrapped("%s", hint);
+                ImGui::TreePop();
+            }
+            ImGui::PopID();
+        }
     }
     if (ImGui::TreeNode(T("Timing and microcode"))) {
         ImGui::Text(T("Instruction: %s (0x%s)"), inst.name.c_str(),

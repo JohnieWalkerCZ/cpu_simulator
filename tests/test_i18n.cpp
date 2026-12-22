@@ -3,6 +3,7 @@
 // printf specifiers (same order) and the {} placeholders (same count).
 // Explicit checks (not assert) so it also fails in Release builds.
 #include "ui/i18n.hpp"
+#include "ui/font_czech.hpp"
 #include <iostream>
 #include <set>
 #include <string>
@@ -76,6 +77,18 @@ int main() {
     CHECK_MSG(I18n::Fill("only {}", 1, 2) == "only 1", "Fill extra arg");
     CHECK_MSG(std::string(I18n::Win("zz")) == "zz###zz", "Win");
     CHECK_MSG(std::string(I18n::WinId("zz")) == "###zz", "WinId");
+
+    // Exercise the same atlas initialization as both GUI entry points.
+    // These glyphs must be available without substituting a fallback square.
+    ImGui::CreateContext();
+    Fonts::AddCzechFallback();
+    ImFont *font = ImGui::GetIO().Fonts->Fonts[0];
+    for (float size : {13.0f, 19.5f}) {
+        auto *baked = font->GetFontBaked(size);
+        for (ImWchar cp : {ImWchar(0x0159), ImWchar(0x010d), ImWchar(0x017e), ImWchar(0x201e)})
+            CHECK_MSG(baked->FindGlyphNoFallback(cp) != nullptr, "Czech glyph at UI scale");
+    }
+    ImGui::DestroyContext();
 
     if (failures == 0)
         std::cout << "test_i18n: OK (" << count << " translations)\n";

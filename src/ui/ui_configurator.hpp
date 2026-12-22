@@ -272,6 +272,7 @@ struct ConfiguratorState {
     std::string argv0;
     bool dirty = false;
     bool valid = false;
+    bool document_type_error = false;
     std::string validation_msg = "Not validated yet.";
     int problem_count = 0; // issues found by ConfigDiagnostics::Diagnose
     std::vector<ConfigDiagnostics::Issue> problems; // same list, cached
@@ -414,6 +415,8 @@ struct ConfiguratorState {
         nlohmann::json parsed;
         try {
             f >> parsed;
+            if (!parsed.is_object())
+                throw std::invalid_argument(T("The configuration document is not a JSON object."));
         } catch (const std::exception &e) {
             action_msg = Tf("Cannot parse JSON in {}: {}", file_path, e.what());
             return false;
@@ -506,10 +509,12 @@ struct ConfiguratorState {
             AddLockedChangeIssues(issues);
         problem_count = static_cast<int>(issues.size());
         problems = issues;
+        document_type_error = false;
         try {
             Config cfg = Config::from_json(doc);
             valid = cfg.validate();
         } catch (const std::exception &e) {
+            document_type_error = dynamic_cast<const nlohmann::json::type_error *>(&e) != nullptr;
             valid = false;
             validation_msg = Tf("Cannot parse/validate: {}", e.what());
             if (!issues.empty())
@@ -576,7 +581,7 @@ inline void EndResizableColumnPair(ConfiguratorState &st, const char *id,
                                ? ImGuiCol_SeparatorActive
                                : ImGuiCol_Separator));
     if (hovered)
-        ImGui::SetTooltip("Drag to resize");
+        ImGui::SetTooltip("%s", I18n::English() ? "Drag to resize" : "Tažením změníte šířku");
     if (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left))
         st.column_widths[id] += ImGui::GetIO().MouseDelta.x;
     ImGui::PopID();
@@ -3087,6 +3092,8 @@ inline void DrawJsonTab(ConfiguratorState &st) {
         try {
             const nlohmann::json parsed =
                 nlohmann::json::parse(st.text_bufs["__json__"]);
+            if (!parsed.is_object())
+                throw std::invalid_argument(T("The configuration document is not a JSON object."));
             st.text_no_resync.erase("__json__");
             st.doc = parsed;
             st.ClearTextBufs();
@@ -3804,8 +3811,12 @@ inline void RenderRecentFiles(ConfiguratorState &st) {
 inline void HelpMarker(const char *text) {
     ImGui::SameLine();
     ImGui::TextDisabled("(?)");
-    if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("%s", text);
+    if (ImGui::BeginItemTooltip()) {
+        ImGui::PushTextWrapPos(ImGui::GetFontSize() * 30.0f);
+        ImGui::TextUnformatted(text);
+        ImGui::PopTextWrapPos();
+        ImGui::EndTooltip();
+    }
 }
 
 // Insert the MathCoProcessor-style sample hook (see
@@ -4054,7 +4065,9 @@ inline void UI_Configurator(ConfiguratorState &st) {
     // widths: a fixed, readable width instead (multi-line boxes and
     // explicit SetNextItemWidth calls are unaffected).
     ImGui::PushItemWidth(ImGui::GetFontSize() * 16.0f);
-    ConfiguratorDetail::HandleKeyboardShortcuts(st);
+    const bool forms_available = !st.document_type_error;
+    if (forms_available)
+        ConfiguratorDetail::HandleKeyboardShortcuts(st);
     const float topbar_y0 = ImGui::GetCursorScreenPos().y;
     ConfiguratorDetail::DrawTopBar(st);
     ImGui::Separator();
@@ -4063,7 +4076,12 @@ inline void UI_Configurator(ConfiguratorState &st) {
         Tour::AnchorRect("#topbar", ImVec2(w->Pos.x, topbar_y0),
                          ImVec2(w->Pos.x + w->Size.x, ImGui::GetCursorScreenPos().y));
     }
-    ConfiguratorDetail::DrawProcessorGuide(st);
+    if (forms_available)
+        ConfiguratorDetail::DrawProcessorGuide(st);
+    else
+        ImGui::TextWrapped("%s", I18n::English()
+            ? "Some JSON fields have the wrong type. Open Problems for details, then fix them in the JSON tab."
+            : "Některá pole JSON mají nesprávný typ. Podívejte se do záložky Problémy a opravte je v záložce JSON.");
     if (ImGui::BeginTabBar("ConfiguratorTabs")) {
         {
             const ImGuiWindow *w = ImGui::GetCurrentWindow();
@@ -4081,14 +4099,14 @@ inline void UI_Configurator(ConfiguratorState &st) {
             return want_tab == label ? ImGuiTabItemFlags_SetSelected
                                      : ImGuiTabItemFlags_None;
         };
-        if (ImGui::BeginTabItem(T("System###tab_system"), nullptr, tab_flags("System"))) {
+        if (forms_available && ImGui::BeginTabItem(T("System###tab_system"), nullptr, tab_flags("System"))) {
             if (want_tab == "System")
                 st.goto_tab.clear();
             st.active_tab = "System";
             ConfiguratorDetail::DrawSystemTab(st);
             ImGui::EndTabItem();
         }
-        if (ImGui::BeginTabItem(T("Registers###tab_registers"), nullptr,
+        if (forms_available && ImGui::BeginTabItem(T("Registers###tab_registers"), nullptr,
                                 tab_flags("Registers"))) {
             if (want_tab == "Registers")
                 st.goto_tab.clear();
@@ -4096,21 +4114,21 @@ inline void UI_Configurator(ConfiguratorState &st) {
             ConfiguratorDetail::DrawRegistersTab(st);
             ImGui::EndTabItem();
         }
-        if (ImGui::BeginTabItem(T("Memory###tab_memory"), nullptr, tab_flags("Memory"))) {
+        if (forms_available && ImGui::BeginTabItem(T("Memory###tab_memory"), nullptr, tab_flags("Memory"))) {
             if (want_tab == "Memory")
                 st.goto_tab.clear();
             st.active_tab = "Memory";
             ConfiguratorDetail::DrawMemoryTab(st);
             ImGui::EndTabItem();
         }
-        if (ImGui::BeginTabItem("ALU", nullptr, tab_flags("ALU"))) {
+        if (forms_available && ImGui::BeginTabItem("ALU", nullptr, tab_flags("ALU"))) {
             if (want_tab == "ALU")
                 st.goto_tab.clear();
             st.active_tab = "ALU";
             ConfiguratorDetail::DrawAluTab(st);
             ImGui::EndTabItem();
         }
-        if (ImGui::BeginTabItem(T("Instructions###tab_instructions"), nullptr,
+        if (forms_available && ImGui::BeginTabItem(T("Instructions###tab_instructions"), nullptr,
                                 tab_flags("Instructions"))) {
             if (want_tab == "Instructions")
                 st.goto_tab.clear();
@@ -4126,7 +4144,7 @@ inline void UI_Configurator(ConfiguratorState &st) {
             ConfiguratorDetail::DrawProblemsTab(st);
             ImGui::EndTabItem();
         }
-        if (ImGui::BeginTabItem(T("Peripherals###tab_peripherals"), nullptr,
+        if (forms_available && ImGui::BeginTabItem(T("Peripherals###tab_peripherals"), nullptr,
                                 tab_flags("Peripherals"))) {
             if (want_tab == "Peripherals")
                 st.goto_tab.clear();
@@ -4134,8 +4152,10 @@ inline void UI_Configurator(ConfiguratorState &st) {
             ConfiguratorDetail::DrawPeripheralsTab(st);
             ImGui::EndTabItem();
         }
-        if (ImGui::BeginTabItem("JSON", nullptr, tab_flags("JSON"))) {
-            if (want_tab == "JSON")
+        const bool open_json = !forms_available && !want_tab.empty() && want_tab != "Problems";
+        if (ImGui::BeginTabItem("JSON", nullptr,
+                                open_json ? ImGuiTabItemFlags_SetSelected : tab_flags("JSON"))) {
+            if (want_tab == "JSON" || open_json)
                 st.goto_tab.clear();
             st.active_tab = "JSON";
             ConfiguratorDetail::DrawJsonTab(st);

@@ -212,5 +212,44 @@ int main() {
     CHECK(reads == 0);
     CHECK(memory.get_statistics().cache_hits == before.cache_hits);
     CHECK(memory.get_statistics().cache_misses == before.cache_misses);
+    // Teach transfers by their real source and destination, not by an ISA mnemonic.
+    auto guide_cfg = Config::from_file("../configs/mini8.json");
+    guide_cfg.interrupts_enabled = true;
+    guide_cfg.interrupt_vectors = {{4, 25, 3, true}, {5, 37, 9, false}};
+    guide_cfg.interrupts_masked = true;
+    guide_cfg.privilege.enabled = true;
+    guide_cfg.privilege.initial_mode = "user";
+    CPU guided(guide_cfg);
+    auto &guide_ex = guided.get_executor();
+    CHECK(!guide_ex.privileged_mode());
+    I18n::EnglishFlag() = true;
+    guided.trigger_interrupt(4);
+    CHECK(guide_ex.pending_interrupt_id() < 0);
+    CHECK(Learning::InterruptStatus(guide_cfg, guide_ex) == "No interrupt is pending.");
+    guided.trigger_interrupt(1); // unlisted ID acts as its own target
+    CHECK(Learning::InterruptStatus(guide_cfg, guide_ex) == "Pending interrupt 1: handler address 1.");
+    guided.trigger_interrupt(5);
+    CHECK(Learning::InterruptStatus(guide_cfg, guide_ex) == "Pending interrupt 5: handler address 37.");
+    guided.load_program(Assembler(guide_cfg).assemble("LDI A, 3"));
+    const auto irq_before = guided.take_snapshot();
+    guided.step();
+    CHECK(guided.get_registers().get_pc() == 37);
+    CHECK(guide_ex.pending_interrupt_id() < 0 && !guide_ex.privileged_mode());
+    CHECK(Learning::Explain(guided, irq_before).find("Interrupt accepted. Next instruction address: 37.")
+          != std::string::npos);
+    guided.restore_snapshot(irq_before);
+    CHECK(guide_ex.pending_interrupt_id() == 5 && guided.get_registers().get_pc() == 0);
+    Learning::Operands operands = {{"@port", "19"}, {"@dst", "ACC"}};
+    const MicroOp port = {"port_read", {{"port", "@port"}, {"out", "@dst"}}};
+    const MicroOp cp = {"coproc_write", {{"cp", "#3"}, {"reg", "#2"}, {"data", "@dst"}}};
+    CHECK(Learning::Describe(guide_cfg, port, operands) == "Read port 19 into ACC");
+    CHECK(Learning::Describe(guide_cfg, cp, operands) == "Write ACC to coprocessor 3, register 2");
+    CHECK(Learning::ActionHint(port) != nullptr);
+    CHECK(!Learning::ActionHint({"halt", {}}));
+    I18n::EnglishFlag() = false;
+    CHECK(Learning::Describe(guide_cfg, port, operands) == "Načíst hodnotu z portu 19 do ACC");
+    CHECK(Learning::InterruptStatus(guide_cfg, guide_ex) == "Čeká přerušení 5. Adresa obsluhy: 37.");
+    CHECK(Learning::Describe(guide_cfg, {"set_mode", {{"mode", "user"}}}, {}) ==
+          "Přepnout do uživatelského režimu");
     return 0;
 }

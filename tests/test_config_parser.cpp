@@ -184,6 +184,35 @@ int main() {
             assert(!opcode_width_cfg.validate());
         }
 
+        // Inclusive memory-segment endpoints must not overlap. Intentional
+        // UI display/declarative layering is valid, but two declarative
+        // devices occupying the same address are not.
+        {
+            Config overlap = cfg;
+            overlap.memory_segments[1].start = overlap.memory_segments[0].end;
+            assert(!overlap.validate());
+
+            Config terminal = Config::from_file("../configs/8bit.json");
+            assert(terminal.validate());
+            const auto replace_display = [](auto &candidate) {
+                for (auto &device : candidate.peripherals)
+                    if (device.name == "SerialTerminal")
+                        device.type = "declarative";
+            };
+            replace_display(terminal);
+            assert(!terminal.validate());
+
+            auto malformed = j;
+            malformed["memory"]["segments"][1]["start"] = "0x?";
+            bool rejected = false;
+            try {
+                (void)Config::from_json(malformed);
+            } catch (const std::exception &) {
+                rejected = true;
+            }
+            assert(rejected);
+        }
+
         // Bundled realistic starter configurations remain valid and expose
         // their architecture width and optional alignment feature.
         {

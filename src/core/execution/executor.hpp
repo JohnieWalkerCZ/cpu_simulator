@@ -7,6 +7,7 @@
 #include "decoder.hpp"
 #include <deque>
 #include <functional>
+#include <iterator>
 #include <unordered_map>
 #include <vector>
 
@@ -49,6 +50,8 @@ class Executor {
     int get_total_cycles() const { return cycles_; }
     int get_current_uop_cycles() const { return current_uop_cycles_; }
     int get_current_uop_latency() const;
+    bool privileged_mode() const { return privileged_mode_; }
+    int pending_interrupt_id() const { return interrupt_pending_ ? pending_interrupt_id_ : -1; }
     int pending_stalls() const { return stall_cycles_; }
     void trigger_interrupt(int interrupt_id);
     int get_current_execution_cycles() const {
@@ -59,7 +62,18 @@ class Executor {
     }
     int get_units_fetched() const { return units_fetched_; }
     const ExecutionStats &get_stats() const { return stats_; }
-    const std::deque<ExecutionTraceEntry> &get_trace() const { return trace_; }
+    struct TraceView {
+        using Iterator = std::deque<ExecutionTraceEntry>::const_iterator;
+        Iterator first, past_last;
+        Iterator begin() const { return first; }
+        Iterator end() const { return past_last; }
+        auto rbegin() const { return std::make_reverse_iterator(past_last); }
+        auto rend() const { return std::make_reverse_iterator(first); }
+        bool empty() const { return first == past_last; }
+        std::size_t size() const { return static_cast<std::size_t>(past_last - first); }
+    };
+    // Keep the bounded log while seeking; report only the current prefix.
+    TraceView get_trace() const;
     void clear_trace() { trace_.clear(); }
     // Counters plus derived CPI and memory-subsystem statistics, shared by
     // export_diagnostics() and cpu_validate.

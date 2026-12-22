@@ -18,6 +18,9 @@ inline void UI_RegisterFile(CPU &cpu, GUIState &gui, bool teaching = false) {
         if (ValueGuide::BeginInspector("##register-value")) {
             ImGui::TextUnformatted(def.name.c_str());
             if (*ValueGuide::Role(def.role)) ImGui::TextWrapped("%s", ValueGuide::Role(def.role));
+            if (def.is_coproc)
+                ImGui::TextWrapped("%s", Tf("Coprocessor {}, register ID {}. Coprocessor reads and writes with this ID pair access this register.",
+                                            def.coproc_id, def.coproc_reg_id).c_str());
             ValueGuide::Draw(value, def.width);
             ImGui::EndPopup();
         }

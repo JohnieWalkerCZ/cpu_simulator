@@ -1,6 +1,6 @@
 # Grafický konfigurátor: ovládání
 
-[English](configurator-guide.md)
+[English](configurator-guide.md) · [Ovládání simulátoru](simulator-guide.cs.md)
 
 Konfigurátor upravuje JSON definici procesoru. Podrobný význam konfiguračních polí popisuje [česká příručka konfigurace](../CONFIGURATION.cs.md) a [úplná anglická reference](../CONFIGURATION.md). Postup při tvorbě architektury najdete v [průvodci konfigurací](configurator-workflow.cs.md).
 
@@ -20,11 +20,11 @@ Bez argumentu se otevře nová šablona. Cesta jako argument otevře existujíc�
 ## Soubor a hlavní panel
 
 - **Nový** vytvoří šablonu; tlačítka předloh načtou dodané konfigurace.
-- **Otevřít** otevře soubor; pod ním jsou dostupné poslední soubory.
-- **Uložit** uloží dokument, **Uložit jako** uloží pod jinou cestou a **Exportovat JSON** exportuje platnou konfiguraci.
-- **Spustit simulátor** uloží konfiguraci a spustí simulátor. Cíl `cpu_sim` musí být sestaven vedle konfigurátoru. V simulátoru otevře konfiguraci zpět tlačítko **Upravit v konfigurátoru**.
+- **Otevřít** otevře soubor z cesty na liště; pod ní jsou dostupné poslední soubory. Pro vlastní soubor ve webové verzi použijte **Nahrát JSON...**.
+- **Uložit** zapíše dokument do zobrazené cesty. Chcete-li kopii, zadejte do pole **Soubor:** jinou cestu a pak zvolte **Uložit jako**. Ve webové verzi se JSON stáhne.
+- **Spustit simulátor s konfigurací** ověří a uloží dokument a spustí jeho model. Neplatnou konfiguraci nespustí. Cíl `cpu_sim` musí být sestaven vedle konfigurátoru. V simulátoru otevře konfiguraci zpět tlačítko **Upravit v konfigurátoru**.
 - **Zpět** a **Znovu** vracejí a opakují změny, maximálně 50 kroků. Mazání a opuštění neuložených změn vyžadují potvrzení.
-- **Prohlídka** znovu spustí průvodce konfigurátorem (při první návštěvě se spustí sama; přeskočení se pamatuje).
+- **Prohlídka** ukazuje ovládání a lze ji přehrát znovu. **Navrhnout procesor krok za krokem** je samostatný průvodce, který otvírá karty podle pořadí návrhu a upozorňuje na související problémy. Návrh za vás nemění.
 - Vpravo na liště jsou volby **Motiv**, **Jazyk** (čeština / angličtina, platí pro celou aplikaci) a **Měřítko UI**.
 
 | Zkratka | Akce |
@@ -50,6 +50,12 @@ Zkratky se nespouštějí při úpravě textového pole. Měřítko rozhraní lz
 U složitějších polí zobrazí symbol `(?)` krátkou nápovědu. Stavový řádek shrnuje platnost konfigurace. Export a spuštění simulátoru jsou při neplatné konfiguraci zablokované.
 
 Uložením se JSON znovu naformátuje s odsazením dvou mezer; pořadí klíčů a zalomení se mohou změnit.
+
+## Prohlídka rozhraní nebo průvodce návrhem
+
+- **Prohlídka** slouží k seznámení s ovládáním. Otevřete předvolbu, podívejte se na lištu a projděte karty. Prohlídku ukončíte klávesou Esc.
+- **Navrhnout procesor krok za krokem** pomáhá s úpravou konfigurace. Spusťte průvodce z horní lišty po skončení prohlídky. Ve webové verzi otevře tlačítko **Návrh s průvodcem** na úvodní stránce rovnou Mini8. Volby **Předchozí krok**, **Pokračovat** a **Zobrazit tento krok** nepřepisují vaše úpravy. Tlačítko **Zavřít průvodce** jej skryje. Co zkontrolovat na každé kartě, ukazuje [postup návrhu](configurator-workflow.cs.md).
+- Navigace na webu jen otevře nebo vybere pracovní prostředí; rozpracovaný JSON nepřenáší. K přenosu slouží **Spustit simulátor s konfigurací**. Než tím nahradíte aktuální běh simulátoru, uschovejte si případný rozpracovaný program.
 
 ## Vlastní příznaky
 

@@ -304,9 +304,16 @@ bool LaunchSiblingApp(const char *argv0, const std::string &exe_name,
     }
     std::ostringstream json;
     json << file.rdbuf();
-    WebPlatform::OpenOtherPage(exe_name, json.str(),
-                               std::filesystem::path(config_path).filename().string());
-    message = Tf("Opened {} with {}.", exe_name, config_path);
+    if (!WebPlatform::OpenOtherPage(exe_name, json.str(),
+                                    std::filesystem::path(config_path).filename().string())) {
+        message = I18n::English()
+            ? "Cannot transfer the configuration. Check browser storage, or download the JSON."
+            : "Konfiguraci nelze předat. Zkontrolujte úložiště prohlížeče nebo stáhněte JSON.";
+        return false;
+    }
+    message = I18n::English()
+        ? "Requested a configuration transfer. Confirm the tab switch if the browser asks."
+        : "Konfigurace je připravena k předání. Pokud se prohlížeč zeptá, potvrďte přechod.";
     return true;
 #endif
     std::filesystem::path exe;

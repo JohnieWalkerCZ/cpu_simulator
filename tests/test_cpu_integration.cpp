@@ -311,6 +311,52 @@ int main() {
                 << "Integration Test 4 (>64-bit register ADD) passed.\n";
         }
 
+        // A JSON-defined 12-bit Harvard CPU can assemble and execute at an
+        // address above 64 bits, with a non-default opcode width and cache.
+        {
+            Config custom = Config::from_json(nlohmann::json::parse(R"({
+              "name": "Custom 12-bit",
+              "data_bus": {"width": 12},
+              "address_bus": {"width": 68},
+              "memory": {
+                "size": "0x10000000000000020", "architecture": "harvard",
+                "endianness": "big",
+                "segments": [{"name": "HighBank",
+                              "start": "0x10000000000000000",
+                              "end": "0x1000000000000001F"}]
+              },
+              "registers": {
+                "general_purpose": [{"name": "VALUE", "width": 12, "initial": "0xABC"}],
+                "special": [{"name": "PC", "width": 68, "role": "pc"}]
+              },
+              "features": {"cache": {"enabled": true, "line_size": 4, "line_count": 2}},
+              "instruction_set": {"opcode_width": 7, "instructions": [
+                {"name": "PUT", "opcode": 96, "encoding": [96, "src", "address"],
+                 "microcode": [{"action": "mem_write", "addr": "@address", "data": "@src"}]},
+                {"name": "FIN", "opcode": 97, "encoding": [97],
+                 "microcode": [{"action": "halt"}]}
+              ]}
+            })"));
+            assert(custom.validate());
+            const word_t origin = word_t{1} << 64;
+            Assembler assembler(custom);
+            CPU cpu(custom);
+            // Write to the first instruction's numerical address in the
+            // other space. The program itself must not be overwritten.
+            const auto code = assembler.assemble("PUT VALUE, 0x10000000000000000\nFIN\n", origin);
+            cpu.load_program(code, origin);
+            cpu.reset();
+            assert(cpu.get_registers().get_pc() == origin);
+            cpu.run(8);
+            assert(cpu.is_halted());
+            assert(cpu.get_memory().peek(origin) == 0x0A);
+            assert(cpu.get_memory().peek(origin + 1) == 0xBC);
+            assert(cpu.get_memory().peek_instruction(origin) == code.at(0));
+            assert(cpu.get_memory().read(origin, false) == 0xABC);
+            assert(cpu.get_executor().last_access().address == origin);
+            std::cout << "Integration test (12-bit Harvard, 68-bit addresses) passed.\n";
+        }
+
         // ==========================================
         // Test 5: Writing $SP/$FLAGS on a config with no stack_pointer or
         // status_flags role register must not crash (regression: write_operand

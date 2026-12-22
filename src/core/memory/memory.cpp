@@ -275,7 +275,7 @@ void Memory::port_write(word_t port, word_t value) {
 }
 
 Memory::Snapshot Memory::capture_snapshot() const {
-    return Snapshot{pages_, instruction_pages_, cache_, statistics_};
+    return Snapshot{pages_, instruction_pages_, cache_, statistics_, tlb_};
 }
 
 void Memory::restore_snapshot(const Snapshot &snap) {
@@ -283,7 +283,7 @@ void Memory::restore_snapshot(const Snapshot &snap) {
     instruction_pages_ = snap.instruction_pages;
     cache_ = snap.cache;
     statistics_ = snap.statistics;
-    tlb_.clear();
+    tlb_ = snap.tlb;
 }
 
 word_t Memory::translate(word_t address, bool is_execute, bool is_write) const {
@@ -337,15 +337,15 @@ word_t Memory::translate(word_t address, bool is_execute, bool is_write) const {
     return (physical_page << page_bits_) | (address & offset_mask);
 }
 
-uint8_t Memory::read_cached_byte(const PageTable &pages,
-                                 word_t address) const {
+Memory::CacheLine &Memory::cached_line(const PageTable &pages, word_t address) const {
     const word_t line_size = static_cast<word_t>(cache_config_.line_size);
     word_t line_number = address / line_size;
     size_t index = static_cast<size_t>(line_number % cache_.size());
     word_t tag = line_number / static_cast<word_t>(cache_.size());
+    const bool instruction_space = &pages == &instruction_pages_;
     auto &line = cache_[index];
     size_t offset = static_cast<size_t>(address % line_size);
-    if (!line.valid || line.tag != tag) {
+    if (!line.valid || line.tag != tag || line.instruction_space != instruction_space) {
         if (line.valid)
             statistics_.cache_evictions++;
         statistics_.cache_misses++;
@@ -353,37 +353,26 @@ uint8_t Memory::read_cached_byte(const PageTable &pages,
             static_cast<uint64_t>(cache_config_.miss_latency);
         line.valid = true;
         line.tag = tag;
+        line.instruction_space = instruction_space;
         word_t base = address - static_cast<word_t>(offset);
         for (size_t i = 0; i < line.data.size(); ++i)
             line.data[i] = read_page_byte(pages, base + i);
     } else {
         statistics_.cache_hits++;
     }
+    return line;
+}
+
+uint8_t Memory::read_cached_byte(const PageTable &pages, word_t address) const {
+    auto &line = cached_line(pages, address);
+    auto offset = static_cast<size_t>(address % cache_config_.line_size);
     return line.data[offset];
 }
 
 void Memory::write_cached_byte(PageTable &pages, word_t address,
                                uint8_t value) {
-    const word_t line_size = static_cast<word_t>(cache_config_.line_size);
-    word_t line_number = address / line_size;
-    size_t index = static_cast<size_t>(line_number % cache_.size());
-    word_t tag = line_number / static_cast<word_t>(cache_.size());
-    auto &line = cache_[index];
-    size_t offset = static_cast<size_t>(address % line_size);
-    if (!line.valid || line.tag != tag) {
-        if (line.valid)
-            statistics_.cache_evictions++;
-        statistics_.cache_misses++;
-        statistics_.access_cycles +=
-            static_cast<uint64_t>(cache_config_.miss_latency);
-        line.valid = true;
-        line.tag = tag;
-        word_t base = address - static_cast<word_t>(offset);
-        for (size_t i = 0; i < line.data.size(); ++i)
-            line.data[i] = read_page_byte(pages, base + i);
-    } else {
-        statistics_.cache_hits++;
-    }
+    auto &line = cached_line(pages, address);
+    auto offset = static_cast<size_t>(address % cache_config_.line_size);
     line.data[offset] = value;
     write_page_byte(pages, address, value); // write-through policy
 }

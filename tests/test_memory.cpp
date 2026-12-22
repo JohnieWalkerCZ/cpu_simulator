@@ -6,7 +6,7 @@
 #include <stdexcept>
 #include <vector>
 
-Config create_mock_config(uint64_t memory_size, int data_width,
+Config create_mock_config(word_t memory_size, int data_width,
                           std::vector<MemorySegmentDef> segments = {},
                           int addr_width = 16,
                           bool enforce_alignment = false) {
@@ -308,7 +308,77 @@ int main() {
             assert(cache.get_statistics().cache_evictions == 1);
         }
 
-        // 13. DMA copies a block without requiring one simulated instruction
+        // 13. A non-byte-sized bus keeps its 12 useful bits, including above
+        // the 64-bit address boundary. Byte order still applies to its two bytes.
+        {
+            const word_t high = word_t{1} << 64;
+            const word_t size = word_t{1} << 68;
+            for (const std::string endian : {"little", "big"}) {
+                Config custom = create_mock_config(
+                    size, 12, {{"HIGH", high, size - 1, true, true, true}}, 68);
+                custom.endianness = endian;
+                Memory wide(custom);
+                wide.write(high, 0xFABC);
+                assert(wide.read(high) == 0xABC);
+                assert(wide.peek(high) == (endian == "little" ? 0xBC : 0x0A));
+                assert(wide.peek(high + 1) == (endian == "little" ? 0x0A : 0xBC));
+                assert(wide.peek(0) == 0);
+            }
+        }
+
+        // 14. Instruction fetch and data accesses can use the same numerical
+        // address in Harvard mode. A shared, direct-mapped cache must tag the
+        // backing space as well as the address, even with one cache line.
+        {
+            Config custom = create_mock_config(256, 8, {}, 8);
+            custom.memory_architecture = "harvard";
+            custom.cache.enabled = true;
+            custom.cache.line_size = 4;
+            custom.cache.line_count = 1;
+            Memory harvard(custom);
+            harvard.write_bytes(0x10, {0xAB, 0xCD});
+            harvard.write(0x10, 0x5A);
+            assert(harvard.read(0x10, true) == 0xAB);
+            assert(harvard.read(0x11, true) == 0xCD);
+            const auto code_cache = harvard.capture_snapshot();
+            harvard.write(0x11, 0xEF);
+            assert(harvard.read(0x11) == 0xEF);
+            assert(harvard.read(0x11, true) == 0xCD);
+            assert(harvard.read(0x10) == 0x5A);
+            harvard.restore_snapshot(code_cache);
+            const auto before = harvard.get_statistics();
+            assert(harvard.read(0x11, true) == 0xCD);
+            assert(harvard.get_statistics().cache_hits == before.cache_hits + 1);
+            assert(harvard.read(0x11) == 0);
+        }
+
+        // 15. Overlapping MMIO handlers favor the last mapping. A port at the
+        // same number is independent; instruction fetch and peek do not call
+        // data-device callbacks.
+        {
+            Config custom = create_mock_config(256, 8, {}, 8);
+            Memory bus(custom);
+            bus.write_bytes(0x14, {0xFE});
+            int first_reads = 0, second_reads = 0;
+            int first_writes = 0, second_writes = 0;
+            bus.map_io_region(0x10, 0x17, [&](word_t) { ++first_reads; return 0x11; },
+                              [&](word_t, word_t) { ++first_writes; }, "first");
+            bus.map_io_region(0x14, 0x1B, [&](word_t) { ++second_reads; return 0x22; },
+                              [&](word_t, word_t) { ++second_writes; }, "second");
+            bus.map_port_region(0x14, 0x14, [](word_t) { return 0x33; }, {});
+            assert(bus.peek(0x14) == 0xFE);
+            assert(bus.read(0x14, true) == 0xFE);
+            assert(bus.port_read(0x14) == 0x33);
+            assert(first_reads == 0 && second_reads == 0);
+            assert(bus.read(0x13) == 0x11 && bus.read(0x14) == 0x22);
+            bus.write(0x13, 1);
+            bus.write(0x14, 2);
+            assert(first_reads == 1 && second_reads == 1);
+            assert(first_writes == 1 && second_writes == 1);
+            assert(bus.device_at(0x14)->device_name == "second");
+        }
+
+        // 16. DMA copies a block without requiring one simulated instruction
         // per byte and preserves the byte order of the source block.
         {
             Config dma_cfg = create_mock_config(256, 8, {}, 8);

@@ -210,7 +210,7 @@ it says so.
 
 ## Graphical Configurator
 
-New here? Build your first CPU in 30 minutes with the [tutorial](docs/tutorial-first-cpu.md). See also the [configurator guide](docs/configurator-guide.md) and [processor configuration workflow](docs/configurator-workflow.md).
+New here? Build your first CPU in 30 minutes with the [tutorial](docs/tutorial-first-cpu.md). See also the [configurator guide](docs/configurator-guide.md) and [processor configuration workflow](docs/configurator-workflow.md). For running and debugging programs, see the [simulator guide](docs/simulator-guide.md); for a manual QA pass, see the [UX verification checklist](docs/ux-verification.md).
 
 `cpu_configurator` is a graphical editor for CPU configurations. Instead of
 hand-editing JSON, you fill in forms and it writes the configuration file

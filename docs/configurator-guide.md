@@ -1,6 +1,6 @@
 # Graphical configurator: user guide
 
-The configurator edits a processor definition in JSON. See the [configuration reference](../CONFIGURATION.md) for field definitions and the [workflow](configurator-workflow.md) for a guided example. [Česky](configurator-guide.cs.md)
+The configurator edits a processor definition in JSON. See the [configuration reference](../CONFIGURATION.md) for field definitions and the [workflow](configurator-workflow.md) for a guided example. [Česky](configurator-guide.cs.md) · [Simulator guide](simulator-guide.md)
 
 ## Start
 
@@ -18,11 +18,11 @@ Without an argument, the editor opens a new template. Pass a path to open an exi
 ## Files and toolbar
 
 - **New** creates a template; preset buttons load the supplied configurations.
-- **Open** opens a file and lists recent files below it.
-- **Save** saves the document, **Save As** uses another path, and **Export JSON** exports a valid configuration.
-- **Launch Simulator** saves the configuration and starts the simulator. Build `cpu_sim` alongside the configurator first. The simulator's **Edit in Configurator** button opens the configuration again.
+- **Open** opens the path entered in the toolbar; recent files are listed below. On the web use **Upload JSON...** for a file on your computer.
+- **Save** writes to the displayed path. To make a copy, enter another path in the **File:** field before choosing **Save As**. On the web, saving downloads a JSON file.
+- **Run simulator with configuration** validates and saves the document, then launches the simulator with this model. It refuses to launch an invalid configuration. Build `cpu_sim` alongside the configurator first. The simulator's **Edit in Configurator** button opens the configuration again.
 - **Undo** and **Redo** reverse or repeat up to 50 edits. Deletion and leaving unsaved changes require confirmation.
-- **Tour** replays the guided tour of the configurator (it also starts by itself on the first visit; skipping is remembered).
+- **Tour** walks through the interface and can be replayed. **Build a processor step by step** is a separate guide that opens the tabs in design order and points to relevant diagnostics. It does not write the design for you.
 - **Theme**, **Language** (English / Czech, applies to the whole application) and **UI scale** are on the right of the toolbar.
 
 | Shortcut | Action |
@@ -48,6 +48,12 @@ Shortcuts do not fire while editing a text field. The toolbar controls the UI sc
 Hover over `(?)` for help with a field. The status line summarizes validation. Export and simulator launch are blocked while the configuration is invalid.
 
 Saving serializes JSON with two-space indentation; key order and line breaks can change.
+
+## Choose the walkthrough or the design guide
+
+- **Tour** is for learning the controls. Open a preset, check the toolbar and survey the tabs. Press Esc to leave the tour.
+- **Build a processor step by step** is for editing a configuration. Start it from the top bar after the tour, or use **Guided design** on the web home page to start from Mini8. **Previous step**, **Continue guide** and **Show this step** navigate without clearing your edits. **Close guide** hides it. See the [design workflow](configurator-workflow.md) for what to check on each tab.
+- The web navigation links only open or focus a workspace; they do not carry the draft JSON to the simulator. Use **Run simulator with configuration** for that. Save any program you need in the simulator before replacing its active run.
 
 ## Custom flags
 

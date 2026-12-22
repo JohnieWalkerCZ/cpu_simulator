@@ -59,8 +59,7 @@ int main(int argc, char **argv) {
         if (!state.LoadFromFile(start_file)) {
             const std::string message = state.action_msg;
             state.LoadTemplate();
-            state.action_msg = message +
-                               " Started with a blank template instead.";
+            state.action_msg = message + " " + T("Started with a blank template.");
         }
     } else {
         state.LoadTemplate();
@@ -72,15 +71,12 @@ int main(int argc, char **argv) {
         state.path = "cpu.json";
 #endif
 
-    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_TIMER) != 0)
-        return -1;
-    const char *glsl_version = WebPlatform::SetGLAttributes();
-    SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
-    SDL_Window *window = SDL_CreateWindow(
-        "CPU Configurator", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-        1600, 1000, SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI);
-    SDL_GLContext gl_context = SDL_GL_CreateContext(window);
-    SDL_GL_SetSwapInterval(1);
+    SDL_Window *window = nullptr;
+    SDL_GLContext gl_context = nullptr;
+    const char *glsl_version = nullptr;
+    if (!WebPlatform::CreateGraphicsWindow("CPU Configurator", 1600, 1000, window,
+                                            gl_context, glsl_version))
+        return 1;
 
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();

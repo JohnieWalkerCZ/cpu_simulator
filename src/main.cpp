@@ -88,12 +88,11 @@ int main(int argc, char **argv) {
     try {
         cfg = Config::from_file(config_path);
     } catch (const std::exception &e) {
-        std::cerr << "Hardware Configuration Error: " << e.what() << "\n";
+        WebPlatform::ReportStartupError("configuration", e.what());
         return 1;
     }
     if (!cfg.validate()) {
-        std::cerr << "Hardware Configuration Error: The specified architecture "
-                     "layout is invalid.\n";
+        WebPlatform::ReportStartupError("configuration", "The architecture layout is invalid.");
         return 1;
     }
 #ifdef __EMSCRIPTEN__
@@ -105,15 +104,12 @@ int main(int argc, char **argv) {
     PeripheralsState p_state;
     InitializePeripherals(cpu, p_state);
 
-    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_TIMER) != 0)
-        return -1;
-    const char *glsl_version = WebPlatform::SetGLAttributes();
-    SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
-    SDL_Window *window = SDL_CreateWindow(
-        "Modular CPU Sandbox", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-        1280, 800, SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI);
-    SDL_GLContext gl_context = SDL_GL_CreateContext(window);
-    SDL_GL_SetSwapInterval(1);
+    SDL_Window *window = nullptr;
+    SDL_GLContext gl_context = nullptr;
+    const char *glsl_version = nullptr;
+    if (!WebPlatform::CreateGraphicsWindow("Modular CPU Sandbox", 1280, 800, window,
+                                            gl_context, glsl_version))
+        return 1;
 
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
@@ -224,8 +220,12 @@ int main(int argc, char **argv) {
     std::thread cpu_worker(RunCPUWorkerLoop, std::ref(cpu), std::ref(gui));
 #endif
 
+#ifdef __EMSCRIPTEN__
+    bool browser_discard_guard = false;
+#endif
     std::function<void()> frame = [&]() {
 #ifdef __EMSCRIPTEN__
+        bool confirmed_preset_switch = false;
         WebPlatform::FollowBrowserWindowSize(window);
 #else
         if (AppLauncher::ConsumeFocusRequest()) {
@@ -291,6 +291,9 @@ int main(int argc, char **argv) {
                         if (!Config::from_file(path).validate())
                             throw std::runtime_error(T("Invalid configuration."));
 #ifdef __EMSCRIPTEN__
+                        // The in-app preset dialog already confirmed loss of this run.
+                        confirmed_preset_switch = true;
+                        WebPlatform::SetUnsavedChanges(false);
                         WebPlatform::LoadSimulatorPreset(preset, !teaching);
 #else
                         if (AppLauncher::LaunchSiblingApp(argv0, "cpu_sim", path, navigation_message))
@@ -347,6 +350,17 @@ int main(int argc, char **argv) {
                 gui.execution_focus = GUIState::ExecutionFocus::None;
                 UI_SystemSchematic(cpu, gui, show_teaching);
             }
+#ifdef __EMSCRIPTEN__
+            // Launching a new configuration from the other tab can reload
+            // this tab too. Keep the existing run or authored program unless
+            // the browser navigation is confirmed.
+            const bool protect_run = gui.history.size() != 0 ||
+                                     (gui.asm_source[0] && !gui.sample_loaded);
+            if (!confirmed_preset_switch && protect_run != browser_discard_guard) {
+                browser_discard_guard = protect_run;
+                WebPlatform::SetUnsavedChanges(browser_discard_guard);
+            }
+#endif
         }
         Tour::Draw(); // after the windows, outside the CPU lock (the action takes it)
 

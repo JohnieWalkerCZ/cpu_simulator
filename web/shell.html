@@ -8,25 +8,132 @@
   html, body { margin: 0; height: 100%; overflow: hidden; background: #1a1a1f; color: #ddd;
                font-family: system-ui, sans-serif; }
   canvas { display: block; position: fixed; inset: 0; width: 100vw; height: 100vh; }
-  #status { position: fixed; inset: 0; display: grid; place-items: center; font-size: 18px; }
+  #status { position: fixed; z-index: 1; inset: 0; display: grid; place-items: center;
+            overflow: auto; padding: 1rem; box-sizing: border-box; background: #1a1a1f; }
+  #status[hidden], #startup-help[hidden], #startup-details[hidden] { display: none; }
+  #startup-panel { width: min(100%, 38rem); line-height: 1.55; }
+  #startup-message { font-size: 1.2rem; }
+  #startup-details { overflow-wrap: anywhere; }
+  a { color: #9dcaff; }
 </style>
 </head>
 <body>
-<div id="status">Loading CPU Sandbox…</div>
 <canvas id="canvas" oncontextmenu="event.preventDefault()" tabindex="-1"></canvas>
+<div id="status">
+  <div id="startup-panel">
+    <p id="startup-message" role="status">Loading CPU Sandbox…</p>
+    <div id="startup-help" hidden>
+      <p id="startup-next"></p>
+      <p><a id="startup-home" href="index.html">Back to home</a> ·
+         <a id="startup-desktop" href="https://github.com/JohnieWalkerCZ/cpu_simulator/releases">Desktop releases</a></p>
+      <details id="startup-details" hidden><summary id="startup-details-label">Technical details</summary><code id="startup-error"></code></details>
+    </div>
+  </div>
+</div>
 <script>
+  function isCzech() {
+    try {
+      const progress = localStorage.getItem('cpu_sandbox_tour') || '';
+      const langs = progress.split('\n').map(line => line.replace(/[ \r]+$/, ''))
+        .filter(line => line === 'lang=cs' || line === 'lang=en');
+      if (langs.length) return langs[langs.length - 1] === 'lang=cs';
+    } catch (_) {}
+    return (navigator.language || '').toLowerCase().startsWith('cs');
+  }
+  const cz = isCzech();
+  const el = (id) => document.getElementById(id);
+  const local = (english, czech) => cz ? czech : english;
+  let startupFailed = false;
+  document.documentElement.lang = cz ? 'cs' : 'en';
+  el('startup-message').textContent = local('Loading CPU Sandbox…', 'Načítám CPU Sandbox…');
+  el('startup-home').textContent = local('Back to home', 'Zpět na úvod');
+  el('startup-desktop').textContent = local('Desktop releases', 'Verze pro počítač');
+  el('startup-details-label').textContent = local('Technical details', 'Technické podrobnosti');
+
+  function showStartupError(kind, detail) {
+    if (startupFailed) return;
+    startupFailed = true;
+    el('status').hidden = false;
+    el('canvas').hidden = true;
+    el('canvas').style.display = 'none';
+    el('startup-message').textContent = kind === 'configuration'
+      ? local('The processor configuration could not be loaded.', 'Konfiguraci procesoru se nepodařilo načíst.')
+      : kind === 'graphics'
+        ? local('The app could not start WebGL 2.', 'Aplikaci se nepodařilo spustit WebGL 2.')
+        : local('CPU Sandbox stopped unexpectedly.', 'Aplikace CPU Sandbox se neočekávaně zastavila.');
+    el('startup-next').textContent = kind === 'configuration'
+      ? local('Return to the home page and try a bundled processor, or check your JSON in the configurator.',
+              'Vraťte se na úvod a zkuste připravený procesor, nebo zkontrolujte svůj JSON v konfigurátoru.')
+      : local('Try a browser with WebGL 2 enabled or open the desktop version.',
+              'Zkuste prohlížeč s povoleným WebGL 2, nebo použijte verzi pro počítač.');
+    el('startup-help').hidden = false;
+    el('startup-error').textContent = detail || '';
+    el('startup-details').hidden = !detail;
+  }
+
+  // Give each transfer its own URL. If the user cancels replacement of an
+  // open workspace, that tab retains its old URL and therefore its old CPU,
+  // even when it is refreshed later.
+  const handoffPrefix = 'cpu_sandbox_handoff:';
+  const maxHandoffs = 16;
+  function handoffField(field) {
+    try {
+      const token = new URLSearchParams(location.search).get('handoff');
+      if (token) {
+        const payload = JSON.parse(localStorage.getItem(handoffPrefix + token) || 'null');
+        return typeof payload?.[field] === 'string' ? payload[field] : '';
+      }
+      // Saved links from an older release can still read their original payload.
+      return localStorage.getItem(field === 'json' ? 'cpu_sandbox_config' : 'cpu_sandbox_config_name') || '';
+    } catch (_) {
+      return '';
+    }
+  }
+
+  function transferConfiguration(page, json, name) {
+    try {
+      const token = Date.now().toString(36) + '-' +
+        Array.from(crypto.getRandomValues(new Uint32Array(2)), n => n.toString(36)).join('-');
+      const key = handoffPrefix + token;
+      const previous = [];
+      for (let i = 0; i < localStorage.length; ++i) {
+        const existing = localStorage.key(i);
+        if (existing?.startsWith(handoffPrefix)) previous.push(existing);
+      }
+      previous.sort();
+      while (previous.length >= maxHandoffs) localStorage.removeItem(previous.shift());
+      localStorage.setItem(key, JSON.stringify({ json, name }));
+      const url = new URL(page + '.html', location.href);
+      url.searchParams.set('config', '@shared');
+      url.searchParams.set('handoff', token);
+      const target = window.open(url.href, 'cpu_sandbox_' + page);
+      if (target) target.focus();
+      else location.assign(url.href);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   var Module = {
-    canvas: document.getElementById('canvas'),
+    canvas: el('canvas'),
     setStatus: function (text) {
-      var status = document.getElementById('status');
-      status.textContent = text;
-      status.style.display = text ? 'grid' : 'none';
+      if (startupFailed) return;
+      el('startup-message').textContent = text || '';
+      el('status').hidden = !text;
     },
+    cpuSandboxShowError: showStartupError,
+    cpuSandboxHandoffField: handoffField,
+    cpuSandboxTransfer: transferConfiguration,
+    onAbort: function (reason) { showStartupError('runtime', String(reason || '')); },
     print: function (text) { console.log(text); },
     printErr: function (text) { console.error(text); }
   };
-  window.addEventListener('error', function () {
-    Module.setStatus('The simulator stopped with an error; see the browser console.');
+  window.addEventListener('error', function (event) {
+    showStartupError('runtime', event.message || '');
+  });
+  window.addEventListener('unhandledrejection', function (event) {
+    showStartupError('runtime', String(event.reason || ''));
   });
 </script>
 {{{ SCRIPT }}}

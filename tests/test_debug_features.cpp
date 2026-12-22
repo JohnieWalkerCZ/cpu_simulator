@@ -1,5 +1,6 @@
 #include "core/assembly/assembler.hpp"
 #include "core/cpu.hpp"
+#include <algorithm>
 #include <cassert>
 #include <filesystem>
 #include <fstream>
@@ -32,6 +33,7 @@ int main() {
         cpu.reset();
 
         cpu.step();
+        const auto after_load = cpu.take_snapshot();
         cpu.step();
         assert(write_hit);
         cpu.step();
@@ -68,6 +70,25 @@ int main() {
                                 std::istreambuf_iterator<char>());
         assert(export_text.find("\"stats\"") != std::string::npos);
         assert(export_text.find("\"trace\"") != std::string::npos);
+        exported.close();
+
+        cpu.restore_snapshot(after_load);
+        const int viewed_cycle = cpu.get_executor().get_total_cycles();
+        assert(viewed_cycle < cycles);
+        cpu.get_executor().export_diagnostics(export_path);
+        std::ifstream past_file(export_path);
+        const auto past_export = nlohmann::json::parse(past_file);
+        past_file.close();
+        assert(past_export["trace"].size() == static_cast<size_t>(viewed_cycle));
+        assert(past_export["trace"].back()["cycle"] == viewed_cycle);
+
+        cpu.get_executor().export_diagnostics(export_path, "csv");
+        std::ifstream past_csv(export_path);
+        const std::string csv((std::istreambuf_iterator<char>(past_csv)),
+                              std::istreambuf_iterator<char>());
+        past_csv.close();
+        assert(std::count(csv.begin(), csv.end(), '\n') == viewed_cycle + 1);
+        std::filesystem::remove(export_path);
 
         std::cout << "Debug feature tests passed.\n";
         return 0;

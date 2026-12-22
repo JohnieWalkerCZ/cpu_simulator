@@ -46,7 +46,7 @@ Jazyk (čeština/angličtina) se přepíná v poli **Jazyk** (okno Řízení, li
 
 ## Grafický editor konfigurací
 
-Poprvé tady? Postavte si první procesor za 30 minut podle [tutoriálu](docs/tutorial-first-cpu.cs.md). Samostatné návody: [ovládání konfigurátoru](docs/configurator-guide.cs.md) a [postup tvorby procesoru](docs/configurator-workflow.cs.md).
+Poprvé tady? Postavte si první procesor za 30 minut podle [tutoriálu](docs/tutorial-first-cpu.cs.md). Samostatné návody: [ovládání konfigurátoru](docs/configurator-guide.cs.md) a [postup tvorby procesoru](docs/configurator-workflow.cs.md). K vykonávání a ladění programů slouží [návod k simulátoru](docs/simulator-guide.cs.md); postup ruční kontroly je v [seznamu UX testů](docs/ux-verification.cs.md).
 
 Editor otevře prázdnou šablonu nebo existující soubor:
 

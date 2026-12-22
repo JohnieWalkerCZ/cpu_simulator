@@ -3,12 +3,13 @@
 // Everything here is a no-op or the desktop default outside the browser.
 //
 // Handing a CPU between the two pages: the page that launches the other
-// stores the configuration JSON in localStorage ("cpu_sandbox_config") and
-// opens the other page with ?config=@shared; that page writes it to its
+// stores the configuration JSON under a unique localStorage key and
+// opens the other page with ?config=@shared and that key; the page writes it to its
 // in-memory file system and loads it like any other file.
 
 #include <SDL.h>
 #include <cctype>
+#include <cstdio>
 #include <string>
 
 #ifdef __EMSCRIPTEN__
@@ -34,6 +35,49 @@ inline const char *SetGLAttributes() {
 #endif
 }
 
+// Surface startup failures before any renderer is called. The browser uses
+// the HTML shell, so this also works when there is no usable WebGL canvas.
+inline void ReportStartupError(const char *kind, const std::string &detail) {
+    std::fprintf(stderr, "%s: %s\n", kind, detail.c_str());
+#ifdef __EMSCRIPTEN__
+    EM_ASM({
+        if (typeof Module.cpuSandboxShowError === 'function')
+            Module.cpuSandboxShowError(UTF8ToString($0), UTF8ToString($1));
+    }, kind, detail.c_str());
+#endif
+}
+
+inline bool CreateGraphicsWindow(const char *title, int width, int height,
+                                 SDL_Window *&window, SDL_GLContext &context,
+                                 const char *&glsl_version) {
+    window = nullptr;
+    context = nullptr;
+    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_TIMER) != 0) {
+        ReportStartupError("graphics", SDL_GetError());
+        return false;
+    }
+    glsl_version = SetGLAttributes();
+    SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
+    window = SDL_CreateWindow(title, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
+                              width, height,
+                              SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI);
+    if (!window) {
+        ReportStartupError("graphics", SDL_GetError());
+        SDL_Quit();
+        return false;
+    }
+    context = SDL_GL_CreateContext(window);
+    if (!context) {
+        ReportStartupError("graphics", SDL_GetError());
+        SDL_DestroyWindow(window);
+        SDL_Quit();
+        window = nullptr;
+        return false;
+    }
+    SDL_GL_SetSwapInterval(1);
+    return true;
+}
+
 #ifdef __EMSCRIPTEN__
 inline std::string RunScript(const char *script) {
     return emscripten_run_script_string(script);
@@ -47,15 +91,17 @@ inline std::string StartupConfigPath(const std::string &fallback) {
         RunScript("new URLSearchParams(location.search).get('config') || ''");
     if (name == "@shared") {
         const std::string json = RunScript(
-            "localStorage.getItem('cpu_sandbox_config') || ''");
+            "Module.cpuSandboxHandoffField('json') || ''");
         std::string file = RunScript(
-            "localStorage.getItem('cpu_sandbox_config_name') || 'shared.json'");
+            "Module.cpuSandboxHandoffField('name') || 'shared.json'");
         for (char &c : file)
             if (!std::isalnum(static_cast<unsigned char>(c)) && c != '_' && c != '-' &&
                 c != '.')
                 c = '_';
         if (json.empty())
-            return fallback;
+            return "/shared/unavailable.json"; // fail visibly, not with the wrong CPU
+        if (file == "." || file == ".." || file == "unavailable.json")
+            file = "shared.json";
         std::filesystem::create_directories("/shared");
         const std::string path = "/shared/" + file;
         std::ofstream(path) << json;
@@ -71,7 +117,8 @@ inline std::string StartupConfigPath(const std::string &fallback) {
 
 // Browser storage shared by both pages (same origin), for the guided tour.
 inline std::string StorageGet(const char *key) {
-    return RunScript((std::string("localStorage.getItem('") + key + "') || ''").c_str());
+    return RunScript((std::string("(() => { try { return localStorage.getItem('") + key +
+                      "') || ''; } catch (_) { return ''; } })()").c_str());
 }
 
 inline void StorageSet(const char *key, const std::string &value) {
@@ -91,7 +138,8 @@ inline bool AdvancedModeRequestedByUrl() {
 inline void LoadSimulatorPreset(const char *filename, bool advanced) {
     EM_ASM({
         const url = new URL("cpu_sim.html", location.href);
-        url.searchParams.set("config", UTF8ToString($0).replace(/\.json$/, ""));
+        const filename = UTF8ToString($0);
+        url.searchParams.set("config", filename.endsWith(".json") ? filename.slice(0, -5) : filename);
         if ($1) url.searchParams.set("mode", "advanced");
         location.assign(url.href);
     }, filename, advanced);
@@ -142,28 +190,19 @@ inline void NavigateTo(const char *page) {
 // there is one simulator tab and one configurator tab, not a new one per
 // launch. A new tab is opened when none exists (or the same tab when the
 // browser blocks pop-ups).
-inline void OpenOtherPage(const std::string &page, const std::string &json,
+inline bool OpenOtherPage(const std::string &page, const std::string &json,
                           const std::string &file_name) {
-    EM_ASM(
-        {
-            localStorage.setItem('cpu_sandbox_config', UTF8ToString($0));
-            localStorage.setItem('cpu_sandbox_config_name', UTF8ToString($1));
-            const page = UTF8ToString($2);
-            const url = page + '.html?config=@shared';
-            const target = window.open(url, 'cpu_sandbox_' + page);
-            if (!target)
-                location.href = url;
-            else
-                target.focus();
-        },
-        json.c_str(), file_name.c_str(), page.c_str());
+    return EM_ASM_INT({
+        return Module.cpuSandboxTransfer(
+            UTF8ToString($2), UTF8ToString($0), UTF8ToString($1)) ? 1 : 0;
+    }, json.c_str(), file_name.c_str(), page.c_str()) != 0;
 }
 
 // Ask the browser to confirm before this tab is closed or replaced while the
 // document has unsaved changes (the other app reloading this tab counts).
 inline void SetUnsavedChanges(bool dirty) {
     EM_ASM({
-        window.onbeforeunload = $0 ? (e) => { e.preventDefault(); e.returnValue = ''; } : null;
+        window.onbeforeunload = $0 ? (e) => { e.preventDefault(); e.returnValue = ""; } : null;
     }, dirty ? 1 : 0);
 }
 

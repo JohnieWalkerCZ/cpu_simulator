@@ -32,6 +32,10 @@ inline void UI_Peripherals(CPU &cpu, const Config &config,
     }
 
     ImGui::TextWrapped("%s", T("A peripheral is a connected device. The processor reads or writes its assigned addresses to communicate with it."));
+    if (ImGui::TreeNode(T("Device address or I/O port?"))) {
+        ImGui::TextWrapped("%s", T("Memory reads and writes reach these devices at the addresses shown below. A port instruction uses a separate space: port 5 and memory address 5 are not the same location."));
+        ImGui::TreePop();
+    }
     const auto &last = cpu.get_executor().last_device_access();
     if (last.cycle) {
         ImGui::TextWrapped("%s", T("Last device transfer"));
@@ -100,7 +104,7 @@ inline void UI_Peripherals(CPU &cpu, const Config &config,
                 ImGui::TextDisabled(
                     "%dx%d  %s  %s", buf.width, buf.height,
                     PeripheralParam(def, "format", "RGB565").c_str(),
-                    regs ? "registers" : "pixels");
+                    regs ? T("Register addressing") : T("Pixel addressing"));
 
                 if (regs && ImGui::BeginTable((def.name + "_display_regs").c_str(), 2,
                                                ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg)) {

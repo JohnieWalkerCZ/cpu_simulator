@@ -61,9 +61,13 @@ TestResult run_test(Config &config, const std::vector<uint8_t> &code,
         CPU cpu(config);
         cpu.load_program(code);
         cpu.reset();
-        for (const auto &[name, value] : test.value("registers", nlohmann::json::object()).items())
+        // items() borrows the JSON object. Keep it alive explicitly on
+        // compilers that do not extend every temporary in a range-for.
+        const auto initial_registers = test.value("registers", nlohmann::json::object());
+        const auto initial_memory = test.value("memory", nlohmann::json::object());
+        for (const auto &[name, value] : initial_registers.items())
             cpu.get_registers().write(name, to_word(value));
-        for (const auto &[address, bytes] : test.value("memory", nlohmann::json::object()).items()) {
+        for (const auto &[address, bytes] : initial_memory.items()) {
             word_t addr = parse_word(address);
             for (const auto &byte : bytes)
                 cpu.get_memory().write(addr++, to_word(byte), 8);
@@ -81,13 +85,15 @@ TestResult run_test(Config &config, const std::vector<uint8_t> &code,
                                      " steps (infinite loop?)");
 
         const auto expect = test.value("expect", nlohmann::json::object());
-        for (const auto &[name, value] : expect.value("registers", nlohmann::json::object()).items()) {
+        const auto expected_registers = expect.value("registers", nlohmann::json::object());
+        const auto expected_memory = expect.value("memory", nlohmann::json::object());
+        for (const auto &[name, value] : expected_registers.items()) {
             const word_t actual = cpu.get_registers().read(name);
             if (actual != to_word(value))
                 throw std::runtime_error(name + " = " + hex(actual) + ", expected " +
                                          hex(to_word(value)));
         }
-        for (const auto &[address, bytes] : expect.value("memory", nlohmann::json::object()).items()) {
+        for (const auto &[address, bytes] : expected_memory.items()) {
             word_t addr = parse_word(address);
             for (const auto &byte : bytes) {
                 const word_t actual = cpu.get_memory().peek(addr);

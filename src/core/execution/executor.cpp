@@ -1,4 +1,5 @@
 #include "executor.hpp"
+#include <algorithm>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -131,6 +132,14 @@ nlohmann::json Executor::stats_json() const {
     };
 }
 
+Executor::TraceView Executor::get_trace() const {
+    auto end = trace_.end();
+    if (!trace_.empty() && trace_.back().cycle > cycles_)
+        end = std::upper_bound(trace_.begin(), end, cycles_,
+                               [](int cycle, const auto &entry) { return cycle < entry.cycle; });
+    return {trace_.begin(), end};
+}
+
 void Executor::export_diagnostics(const std::string &path,
                                   const std::string &format) const {
     std::ofstream output(path);
@@ -138,7 +147,7 @@ void Executor::export_diagnostics(const std::string &path,
         throw std::runtime_error("Cannot open diagnostics export: " + path);
     if (format == "csv") {
         output << "cycle,pc,state,uop,instruction\n";
-        for (const auto &entry : trace_)
+        for (const auto &entry : get_trace())
             output << entry.cycle << ',' << word_to_dec_string(entry.pc) << ','
                    << static_cast<int>(entry.state) << ',' << entry.uop_index
                    << ',' << entry.instruction << '\n';
@@ -146,7 +155,7 @@ void Executor::export_diagnostics(const std::string &path,
     }
     nlohmann::json result = stats_json();
     result["trace"] = nlohmann::json::array();
-    for (const auto &entry : trace_)
+    for (const auto &entry : get_trace())
         result["trace"].push_back({
             {"cycle", entry.cycle},
             {"pc", word_to_dec_string(entry.pc)},
@@ -161,6 +170,10 @@ void Executor::step_uop() {
     if (halted_)
         return;
 
+    // Reversing is only a view until the user actually resumes at an
+    // earlier cycle. From then on discard the superseded future rows.
+    while (!trace_.empty() && trace_.back().cycle > cycles_)
+        trace_.pop_back();
     trace_.push_back({cycles_ + 1, regs_.get_pc(), state_, uop_index_,
                       current_inst_.name});
     if (trace_.size() > 1000)

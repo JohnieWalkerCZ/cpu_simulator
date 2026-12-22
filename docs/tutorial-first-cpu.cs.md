@@ -19,18 +19,18 @@ Procesor je zde soubor JSON o pěti částech. Konfigurátor ho upravuje za vás
 
 | Část | Na co odpovídá | Záložka konfigurátoru |
 | --- | --- | --- |
-| Sběrnice a paměť | Jak jsou široká data a adresy? Co lze zapisovat? | System, Memory |
-| Registry | Kam procesor ukládá hodnoty? | Registers |
+| Sběrnice a paměť | Jak jsou široká data a adresy? Co lze zapisovat? | Systém, Paměť |
+| Registry | Kam procesor ukládá hodnoty? | Registry |
 | ALU | Jaké výpočty existují a jaké nastavují příznaky? | ALU |
-| Instrukce | Jak vypadá instrukce v paměti a co dělá? | Instructions |
-| Periferie | Co je připojeno k paměti? (dnes nepotřeba) | Peripherals |
+| Instrukce | Jak vypadá instrukce v paměti a co dělá? | Instrukce |
+| Periferie | Co je připojeno k paměti? (dnes nepotřeba) | Periferie |
 
 Instrukce je dána **kódováním** (co znamenají jednotlivé bity) a **mikrokódem** (krátký seznam kroků jako „copy“, „alu“, „branch“).
 
 ## Krok 1: začněte od `tiny4`
 
 1. V horní liště klikněte na předvolbu **tiny4**.
-2. Klikněte na **Uložit jako** a uložte jako `my_cpu.json`.
+2. Do pole **Soubor:** zadejte `my_cpu.json` a zvolte **Uložit jako**; zachováte tím původní předvolbu.
 
 `tiny4` má dva 4bitové registry `A` a `B`, čítač instrukcí `PC`, registr `FLAGS` a tři instrukce: `MOV`, `ADD`, `HLT`. Na záložce **Instrukce** vyberte `ADD`. Kódování je `1, dest, src`: operační kód 1 a dvě pole pro registry. Jediná mikrooperace je krok `alu`: spočítej `ADD_OP` z `@dest` a `@src`, výsledek ulož do `@dest` a aktualizuj příznaky. `@dest` a `@src` znamenají „registr, který instrukce uvádí“.
 
@@ -72,11 +72,11 @@ Náhled pod instrukcí ukazuje její zápis v assembleru, např. `LDI dest, imm8
 
 ## Krok 6: kontrola a spuštění
 
-Otevřete záložku **Problémy**. Musí být prázdná. Pokud ne, klikněte na problém a skočíte na pole. Potom klikněte na **Spustit simulátor** (nejdřív uloží).
+Otevřete **Problémy** a opravte případné chyby. Kliknutím na problém přejdete na příslušné pole. Projděte varování a zvolte **Spustit simulátor s konfigurací** (nejdřív konfiguraci uloží).
 
 ## Krok 7: spuštění programu
 
-V simulátoru otevřete okno **Assembler**, vložte program a klikněte na **Přeložit a načíst program**:
+V simulátoru otevřete okno **Assembler**, vložte program a klikněte na **Připravit program**:
 
 ```asm
 LDI A, 0        ; A = 0 (součet)
@@ -89,7 +89,7 @@ JNZ loop        ; opakuj, dokud C není 0
 HLT
 ```
 
-**KROK INSTR.** provede jednu instrukci, **KROK MIKROOP.** jednu mikrooperaci, **SPUSTIT** spustí vše. V okně **Registry** uvidíte `A`: 0, 5, 10, 15 a `C`: 3, 2, 1, 0. Program skončí po 13 instrukcích (3 přípravné, 3 průchody smyčkou po 3 instrukcích, 1 zastavení) s hodnotou `A = 15`.
+**Další instrukce** provede jednu instrukci, **Další mikrooperace** posune simulaci o jeden takt a **Spustit program** zahájí souvislý běh. V okně **Registry** uvidíte `A`: 0, 5, 10, 15 a `C`: 3, 2, 1, 0. Program skončí po 13 instrukcích (3 přípravné, 3 průchody smyčkou po 3 instrukcích, 1 zastavení) s hodnotou `A = 15`.
 
 Co si všimnout:
 
@@ -109,4 +109,4 @@ Co si všimnout:
 
 - **Unknown instruction** v assembleru: název instrukce nebo druhy operandů (registr, nebo číslo) neodpovídají žádné definici. `LDI A, B` selže, protože `LDI` čeká na konci číslo.
 - **Memory Protection Fault** při běhu: segment zakazuje čtení, zápis nebo spuštění, nebo adresa nepatří žádnému segmentu. Adresa za velikostí paměti dá místo toho *Memory Access Violation*.
-- **Launch Simulator je zakázaný**: záložka Problems vypíše, co je neplatné.
+- **Simulátor se nespustí**: karta **Problémy** vypíše, co je neplatné. Viz také [ovládání simulátoru](simulator-guide.cs.md).

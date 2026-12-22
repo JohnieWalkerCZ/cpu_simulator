@@ -70,16 +70,39 @@ inline std::string Describe(const Config &cfg, const MicroOp &op, const Operands
     if (op.action == "atomic_cas")
         return T("Compare and swap");
     if (op.action == "set_mode")
-        return T("Change processor mode");
+        return arg("mode") == "privileged" ? T("Switch to privileged mode") : T("Switch to user mode");
     if (op.action == "port_read")
-        return T("Read a port");
+        return Tf("Read port {} into {}", arg("port"), arg("out"));
     if (op.action == "port_write")
-        return T("Write to a port");
+        return Tf("Write {} to port {}", arg("data"), arg("port"));
     if (op.action == "coproc_read")
-        return T("Read from the coprocessor");
+        return Tf("Read coprocessor {}, register {} into {}", arg("cp"), arg("reg"), arg("out"));
     if (op.action == "coproc_write")
-        return T("Write to the coprocessor");
+        return Tf("Write {} to coprocessor {}, register {}", arg("data"), arg("cp"), arg("reg"));
     return op.action;
+}
+
+// Keep protocol details one click away; ordinary instruction stepping stays compact.
+inline const char *ActionHint(const MicroOp &op) {
+    if (op.action == "port_read" || op.action == "port_write")
+        return T("Port numbers are separate from memory addresses. An unconnected port reads as zero and ignores writes.");
+    if (op.action == "coproc_read" || op.action == "coproc_write")
+        return T("The two IDs select a coprocessor and one of its registers. If no register matches, reads return zero and writes have no effect.");
+    if (op.action == "set_mode")
+        return T("When protection is enabled, user code cannot switch itself to privileged mode.");
+    return nullptr;
+}
+
+inline std::string InterruptStatus(const Config &cfg, const Executor &ex) {
+    if (!cfg.interrupts_enabled)
+        return T("Interrupts are disabled.");
+    const int id = ex.pending_interrupt_id();
+    if (id < 0)
+        return T("No interrupt is pending.");
+    for (const auto &v : cfg.interrupt_vectors)
+        if (v.id == id)
+            return Tf("Pending interrupt {}: handler address {}.", id, word_to_dec_string(v.address));
+    return Tf("Pending interrupt {}: handler address {}.", id, id);
 }
 
 inline const Instruction *Definition(const Config &cfg, uint16_t opcode) {
@@ -147,7 +170,7 @@ inline std::string Transfer(const CPU &cpu) {
         return text + Tf("Program counter: {}", word_to_dec_string(cpu.get_registers().get_pc()));
     text += Describe(cfg, op, fields);
     if (op.action == "copy" || op.action == "alu" || op.action == "port_read" ||
-        op.action == "port_write")
+        op.action == "port_write" || op.action == "coproc_read" || op.action == "coproc_write")
         text +=
             "   " + Tf("Value on the data path: {}", word_to_dec_string(ex.get_last_data_val()));
     return text;
@@ -232,6 +255,10 @@ inline std::string Explain(const CPU &cpu, const CPU::Snapshot &before) {
     } else {
         append(T("The processor is waiting for the operation to finish."));
     }
+    if (prev.interrupt_pending && ex.pending_interrupt_id() < 0 &&
+        ex.get_state() == ExecutionState::FETCH)
+        append(Tf("Interrupt accepted. Next instruction address: {}.",
+                  word_to_dec_string(cpu.get_registers().get_pc())));
     if (stats.memory_reads > prev.stats.memory_reads ||
         stats.memory_writes > prev.stats.memory_writes) {
         const auto access = ex.last_access();
