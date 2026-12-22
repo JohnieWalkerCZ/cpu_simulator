@@ -87,10 +87,12 @@ word_t RegisterFile::read(size_t index) const {
         throw std::runtime_error("Register index out of bound: " +
                                  std::to_string(index));
     }
-    const auto &def = defs_[index];
+    return read_from(defs_[index], registers_);
+}
 
+word_t RegisterFile::read_from(const RegisterDef &def, const std::vector<word_t> &values) {
     if (def.is_contiguous) {
-        return (registers_[def.physical_index] & def.bit_mask) >>
+        return (values.at(def.physical_index) & def.bit_mask) >>
                def.bit_shift;
     }
 
@@ -99,7 +101,7 @@ word_t RegisterFile::read(size_t index) const {
         int phys_bit = def.bit_mapping[i];
         if (phys_bit == -1)
             continue;
-        word_t bit_val = (registers_[def.physical_index] >> phys_bit) & 1;
+        word_t bit_val = (values.at(def.physical_index) >> phys_bit) & 1;
         result |= (bit_val << i);
     }
     return result;

@@ -17,6 +17,7 @@ struct MMIORegion {
     word_t end;
     MMIO_ReadCallback read_cb;
     MMIO_WriteCallback write_cb;
+    std::string device_name;
 };
 
 class Memory {
@@ -49,6 +50,10 @@ class Memory {
     // for huge address spaces, unlike a full contiguous copy of the
     // configured address space would be.
     struct Snapshot {
+        uint8_t peek(word_t address) const {
+            auto page = pages.find(address / PAGE_BYTES);
+            return page == pages.end() ? 0 : page->second[static_cast<size_t>(address % PAGE_BYTES)];
+        }
         PageTable pages;
         PageTable instruction_pages;
         std::vector<CacheLine> cache;
@@ -74,6 +79,7 @@ class Memory {
                       word_t start_address);
 
     word_t size() const { return memory_size_; }
+    bool is_device_address(word_t address) const { return find_io_region(address) != nullptr; }
 
     bool is_valid_address(word_t address) const;
 
@@ -82,7 +88,8 @@ class Memory {
     int word_size_bytes() const { return word_size_bytes_; }
 
     void map_io_region(word_t start, word_t end, MMIO_ReadCallback r_cb,
-                       MMIO_WriteCallback w_cb);
+                       MMIO_WriteCallback w_cb, const std::string &device_name = {});
+    const MMIORegion *device_at(word_t address) const { return find_io_region(address); }
     void reset_io_hooks();
 
     word_t port_read(word_t port);

@@ -1,13 +1,16 @@
 #pragma once
 #include "app_launcher.hpp"
 #include "ui_common.hpp"
+#include "learning.hpp"
+#include "web_platform.hpp"
+#include <fstream>
 #include "ui_navigation.hpp"
 #include "ui_tour.hpp"
 #include <cstdint>
 #include <exception>
 
 inline void DrawStepControl(CPU &cpu, GUIState &state, const char *label, bool micro_op) {
-    ImGui::BeginDisabled(state.is_running || cpu.is_halted() ||
+    ImGui::BeginDisabled(!state.ready() || state.is_running || cpu.is_halted() ||
                          !state.cpu_error_message.empty());
     if (ImGui::Button(label)) {
         state.execution_focus = micro_op ? GUIState::ExecutionFocus::Microcode
@@ -25,28 +28,33 @@ inline void DrawStepControl(CPU &cpu, GUIState &state, const char *label, bool m
         }
     }
     ImGui::EndDisabled();
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        ImGui::SetTooltip("%s", !state.ready() ? T("Prepare the code in the editor first.") :
+            T("One instruction runs a command. A micro-op step advances one clock cycle."));
 }
 
 inline void DrawInstructionControls(CPU &cpu, GUIState &state, bool teaching = false) {
     if (state.is_running) {
-        if (ImGui::Button(T("PAUSE"), ImVec2(80, 0)))
+        if (ImGui::Button(T("Pause program")))
             state.is_running = false;
     } else {
         const char *label = teaching && state.sample_loaded &&
                                     cpu.get_executor().get_total_cycles() == 0
-                                ? T("Run sample") : T("RUN");
-        ImGui::BeginDisabled(cpu.is_halted() || !state.cpu_error_message.empty());
+                                ? T("Run sample") : T("Run program");
+        ImGui::BeginDisabled(!state.ready() || cpu.is_halted() || !state.cpu_error_message.empty());
         if (ImGui::Button(label))
             state.is_running = true;
         ImGui::EndDisabled();
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled) && !state.ready())
+            ImGui::SetTooltip("%s", T("Prepare the code in the editor first."));
     }
 
-    ImGui::SameLine();
-    DrawStepControl(cpu, state, teaching ? T("Step instruction") : T("STEP INST"), false);
+    if (teaching) ImGui::SameLine();
+    DrawStepControl(cpu, state, T("Next instruction"), false);
 }
 
 inline void DrawResetControl(CPU &cpu, GUIState &state, PeripheralsState &p_state) {
-    if (ImGui::Button(T("RESET"))) {
+    if (ImGui::Button(T("Restart"))) {
         state.is_running = false;
         cpu.reset();
         state.highlighter = BusHighlighter();
@@ -58,17 +66,34 @@ inline void DrawResetControl(CPU &cpu, GUIState &state, PeripheralsState &p_stat
         state.last_watchpoint_hit = ~static_cast<word_t>(0);
         cpu.get_executor().clear_trace();
     }
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("%s", T("Restart clears the history and restores the loaded program. Your code stays in the editor."));
+}
+
+inline void AfterTimeTravel(GUIState &state) {
+    state.is_running = false;
+    state.cpu_error_message.clear();
+    state.last_breakpoint_hit = state.last_watchpoint_hit = ~static_cast<word_t>(0);
+    state.highlighter = BusHighlighter();
+    state.stack_frames = StackFrameState();
+}
+
+inline void DrawStepBack(CPU &cpu, GUIState &state) {
+    ImGui::BeginDisabled(!state.history.previous());
+    if (ImGui::Button(T("Step back")) && state.history.step_back(cpu))
+        AfterTimeTravel(state);
+    ImGui::EndDisabled();
 }
 
 inline const char *DrawSimulationToolbar(CPU &cpu, GUIState &gui, PeripheralsState &peripherals,
                                          bool &teaching, const std::string &navigation_message,
                                          const std::string &active_preset) {
     const char *selected_preset = nullptr;
-    if (BeginWorkspaceToolbar("##SimulationToolbar")) {
+    if (BeginWorkspaceToolbar("##SimulationToolbar", teaching ? 2 : 1)) {
         const bool touring = Tour::S().active;
         ImGui::BeginDisabled(touring);
         ImGui::AlignTextToFramePadding();
-        ImGui::TextUnformatted(T("Simplified"));
+        ImGui::TextUnformatted(T("Basic"));
         ImGui::SameLine();
         const float height = ImGui::GetFrameHeight();
         const float width = height * 1.8f;
@@ -94,14 +119,23 @@ inline const char *DrawSimulationToolbar(CPU &cpu, GUIState &gui, PeripheralsSta
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 12.0f);
         ImGui::BeginDisabled(touring);
         if (ImGui::BeginCombo("##simulator-preset", cpu.get_config().name.c_str())) {
+            static constexpr const char *hints[] = {
+                "Three commands, values from 0 to 15", "Detailed stepping on a small processor",
+                "Seven commands, no peripherals", "Recommended for the addition lesson",
+                "Separate program and data memory", "Five commands and a device",
+                "Larger values and input", "Displays and other devices"
+            };
             static constexpr const char *presets[] = {
                 "tiny4.json", "4bit_realistic.json", "mini8.json", "8bit.json",
                 "8bit_harvard.json", "8bit_realistic.json", "16bit.json", "16bit_lab.json",
             };
-            for (const char *preset : presets) {
+            static_assert(std::size(presets) == std::size(hints));
+            for (size_t i = 0; i < std::size(presets); ++i) {
+                const auto preset = presets[i];
                 const bool active = active_preset == preset;
-                if (ImGui::Selectable(preset, active) && !active)
-                    selected_preset = preset;
+                const auto label = std::string(preset) + "  -  " + T(hints[i]);
+                if (ImGui::Selectable(label.c_str(), active) && !active)
+                    gui.pending_preset = preset;
                 if (active)
                     ImGui::SetItemDefaultFocus();
             }
@@ -112,11 +146,44 @@ inline const char *DrawSimulationToolbar(CPU &cpu, GUIState &gui, PeripheralsSta
             ImGui::SetTooltip("%s", T("Select a processor preset"));
         ImGui::SameLine();
 
+        I18n::DrawLanguageCombo();
+        if (gui.pending_preset && !ImGui::IsPopupOpen("###switch-cpu"))
+            ImGui::OpenPopup("###switch-cpu");
+        if (ImGui::BeginPopupModal(T("Change processor?###switch-cpu"), nullptr,
+                                   ImGuiWindowFlags_AlwaysAutoResize)) {
+            ImGui::PushTextWrapPos(ImGui::GetFontSize() * 36);
+            ImGui::TextWrapped("%s", Tf("Opening {} ends this simulation and clears its history. Commands can differ between processors.", gui.pending_preset).c_str());
+            if (gui.asm_source[0]) {
+                ImGui::TextWrapped("%s", T("The editor will be replaced. Keep a copy of your program before switching."));
+#ifdef __EMSCRIPTEN__
+                if (ImGui::Button(T("Download program (.asm)"))) {
+                    std::ofstream("/program.asm") << gui.asm_source;
+                    WebPlatform::Download("/program.asm");
+                }
+#else
+                if (ImGui::Button(T("Copy program to clipboard"))) ImGui::SetClipboardText(gui.asm_source);
+#endif
+            }
+            ImGui::PopTextWrapPos();
+            if (ImGui::Button(T("Cancel")) || ImGui::IsKeyPressed(ImGuiKey_Escape)) {
+                gui.pending_preset = nullptr;
+                ImGui::CloseCurrentPopup();
+            }
+            ImGui::SameLine();
+            if (ImGui::Button(T("Change processor"))) {
+                selected_preset = gui.pending_preset;
+                gui.pending_preset = nullptr;
+                ImGui::CloseCurrentPopup();
+            }
+            ImGui::EndPopup();
+        }
         if (teaching) {
             const ImVec2 controls_start = ImGui::GetCursorScreenPos();
             DrawInstructionControls(cpu, gui, true);
             ImGui::SameLine();
-            DrawStepControl(cpu, gui, T("Step micro-op"), true);
+            DrawStepControl(cpu, gui, T("Next micro-op"), true);
+            ImGui::SameLine();
+            DrawStepBack(cpu, gui);
             ImGui::SameLine();
             DrawResetControl(cpu, gui, peripherals);
             Tour::AnchorRect("#simplified-controls", controls_start, ImGui::GetItemRectMax());
@@ -126,13 +193,9 @@ inline const char *DrawSimulationToolbar(CPU &cpu, GUIState &gui, PeripheralsSta
                 if (ImGui::IsItemHovered())
                     ImGui::SetTooltip("%s", gui.cpu_error_message.c_str());
             } else if (cpu.is_halted()) {
-                ImGui::TextUnformatted(T("CPU STATUS: HALTED"));
+                ImGui::TextUnformatted(T("Program finished"));
             }
-            if (!gui.cpu_error_message.empty() || cpu.is_halted())
-                ImGui::SameLine();
         }
-
-        I18n::DrawLanguageCombo();
         if (!navigation_message.empty()) {
             ImGui::SameLine();
             ImGui::TextUnformatted(navigation_message.c_str());
@@ -149,27 +212,10 @@ inline void UI_ControlTower(CPU &cpu, GUIState &state,
     ImGui::Begin(I18n::Win("Control Tower"));
 
     DrawInstructionControls(cpu, state);
+    DrawStepControl(cpu, state, T("Next micro-op"), true);
+
+    DrawStepBack(cpu, state);
     ImGui::SameLine();
-    DrawStepControl(cpu, state, T("STEP UOP"), true);
-
-    // After moving in time: stop, clear a fault from the abandoned future.
-    auto after_time_travel = [&] {
-        state.is_running = false;
-        state.cpu_error_message = "";
-        state.last_breakpoint_hit = ~static_cast<word_t>(0);
-        state.highlighter = BusHighlighter();
-    };
-
-    ImGui::SameLine();
-    const bool can_step_back = state.history.size() > 0 &&
-                               (state.history.at_live() || state.history.cursor() > 0);
-    if (!can_step_back)
-        ImGui::BeginDisabled();
-    if (ImGui::Button(T("STEP BACK")) && state.history.step_back(cpu))
-        after_time_travel();
-    if (!can_step_back)
-        ImGui::EndDisabled();
-
     DrawResetControl(cpu, state, p_state);
 
     // Timeline: every recorded state; the right end is the newest. While
@@ -186,7 +232,7 @@ inline void UI_ControlTower(CPU &cpu, GUIState &state,
         if (ImGui::SliderInt("##timeline", &position, 0, last, "") &&
             !(live && position == last)) {
             state.history.seek(cpu, static_cast<size_t>(position));
-            after_time_travel();
+            AfterTimeTravel(state);
         }
         ImGui::SameLine();
         ImGui::Text(T("Timeline: cycle %d"), cycle);
@@ -194,7 +240,7 @@ inline void UI_ControlTower(CPU &cpu, GUIState &state,
             ImGui::SameLine();
             if (ImGui::SmallButton(T("Latest"))) {
                 state.history.seek(cpu, state.history.size() - 1);
-                after_time_travel();
+                AfterTimeTravel(state);
             }
         }
     }
@@ -202,7 +248,11 @@ inline void UI_ControlTower(CPU &cpu, GUIState &state,
     if (!state.cpu_error_message.empty()) {
         ImGui::Separator();
         ImGui::TextColored(ImVec4(1.0f, 0.2f, 0.2f, 1.0f), "%s", T("HARDWARE FAULT:"));
-        ImGui::TextWrapped("%s", state.cpu_error_message.c_str());
+        ImGui::TextWrapped("%s", Learning::FaultHint(state.cpu_error_message));
+        if (ImGui::TreeNode(T("Technical details"))) {
+            ImGui::TextWrapped("%s", state.cpu_error_message.c_str());
+            ImGui::TreePop();
+        }
     }
 
     ImGui::Separator();
@@ -241,7 +291,7 @@ inline void UI_ControlTower(CPU &cpu, GUIState &state,
     ImGui::TextColored(ImVec4(0.4f, 0.7f, 1.0f, 1.0f), "%s", state_str);
 
     if (cpu.is_halted()) {
-        ImGui::TextColored(ImVec4(1, 0, 0, 1), "%s", T("CPU STATUS: HALTED"));
+        ImGui::TextColored(ImVec4(1, 0, 0, 1), "%s", T("Program finished"));
     }
     if (state.last_watchpoint_hit != ~static_cast<word_t>(0)) {
         ImGui::TextColored(
@@ -261,6 +311,14 @@ inline void UI_ControlTower(CPU &cpu, GUIState &state,
                     static_cast<double>(cpu.get_executor().get_total_cycles()) /
                         stats.instructions,
                     static_cast<unsigned long long>(stats.instruction_fetches));
+    if (stats.instructions && ImGui::IsItemHovered()) {
+        ImGui::BeginTooltip();
+        ImGui::PushTextWrapPos(ImGui::GetFontSize()*28.f);
+        ImGui::TextWrapped("%s", Tf("CPI is the average number of clock cycles per decoded instruction. Here, divide {} cycles by {} instructions.",
+            cpu.get_executor().get_total_cycles(), stats.instructions).c_str());
+        ImGui::PopTextWrapPos();
+        ImGui::EndTooltip();
+    }
     ImGui::Text(T("Memory reads: %llu | writes: %llu"),
                 static_cast<unsigned long long>(stats.memory_reads),
                 static_cast<unsigned long long>(stats.memory_writes));

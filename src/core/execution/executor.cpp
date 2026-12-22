@@ -57,6 +57,8 @@ void Executor::reset() {
 
     last_data_val_ = 0;
     last_addr_val_ = 0;
+    last_access_ = {};
+    last_device_access_ = {};
     last_alu_a_ = 0;
     last_alu_b_ = 0;
     last_alu_out_ = 0;
@@ -477,9 +479,13 @@ void Executor::perform_uop(const MicroOp &uop) {
     } else if (uop.action == "mem_read") {
         word_t addr = resolve_operand(uop.args.at("addr"));
         int width = get_operand_width(uop.args.at("out"));
-        stats_.memory_reads++;
+
         notify_watchpoint(addr, false);
         word_t val = mem_.read(addr, false, width);
+        ++stats_.memory_reads;
+        last_access_ = {addr, val, false};
+        if (const auto *device = mem_.device_at(addr))
+            last_device_access_ = {last_access_, device->device_name, current_inst_.opcode, cycles_};
         write_operand(uop.args.at("out"), val);
 
         last_addr_val_ = addr;
@@ -489,9 +495,13 @@ void Executor::perform_uop(const MicroOp &uop) {
         word_t addr = resolve_operand(uop.args.at("addr"));
         word_t data = resolve_operand(uop.args.at("data"));
         int width = get_operand_width(uop.args.at("data"));
-        stats_.memory_writes++;
+
         notify_watchpoint(addr, true);
         mem_.write(addr, data, width);
+        ++stats_.memory_writes;
+        last_access_ = {addr, data, true};
+        if (const auto *device = mem_.device_at(addr))
+            last_device_access_ = {last_access_, device->device_name, current_inst_.opcode, cycles_};
 
         last_addr_val_ = addr;
         last_data_val_ = data;

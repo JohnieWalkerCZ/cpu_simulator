@@ -14,6 +14,10 @@
 // Instructions, Problems, Peripherals and a raw JSON view.
 
 #include "ui_tour.hpp"
+#include "value_guide.hpp"
+#include "config_guide.hpp"
+#include "learning.hpp"
+#include "core/assembly/assembler.hpp"
 #include "app_launcher.hpp"
 #include "app_settings.hpp"
 #include "config_diagnostics.hpp"
@@ -277,6 +281,9 @@ struct ConfiguratorState {
 
     int doc_version = 0;
     int last_validated_version = -1;
+    int preview_version = -1;
+    int preview_index = -1;
+    std::string preview_source, preview_bytes;
 
     // Undo/redo history (Group 1): snapshots of the whole document.
     // The top snapshot always equals the current document.
@@ -327,6 +334,7 @@ struct ConfiguratorState {
     // Active tab (Group 3, for Ctrl+D) and persistent UI settings
     // (Group 3/5): recent files and the UI scale.
     std::string active_tab = "System";
+    int guide_step = -1;
     AppSettings settings;
     std::string settings_path;
 
@@ -603,7 +611,7 @@ inline bool NameMatchesFilter(const std::string &name,
 inline void NavigateToIssue(ConfiguratorState &st,
                             const ConfigDiagnostics::Issue &issue);
 inline void HelpMarker(const char *text);
-inline void InsertExamplePeripheral(ConfiguratorState &st);
+
 inline void InsertExampleHook(ConfiguratorState &st, nlohmann::json &obj,
                               const char *key);
 
@@ -822,6 +830,18 @@ inline void DrawSystemTab(ConfiguratorState &st) {
     if (doc.contains("address_bus"))
         EditJsonInt(st, T("Address bus width"), doc["address_bus"], "width", 16,
                     4, 128);
+    for (const char *bus : {"data_bus", "address_bus"}) {
+        if (!doc.contains(bus) || !doc[bus].contains("width") || !doc[bus]["width"].is_number_integer())
+            continue;
+        const int bits = doc[bus]["width"].get<int>();
+        if (bits < 4 || bits > 128 || bits % 4) continue;
+        if (std::string_view(bus) == "data_bus")
+            ImGui::TextWrapped("%s", Tf("{} bits hold unsigned values from 0 to {}.", bits,
+                word_to_dec_string(mask_for_width(bits))).c_str());
+        else
+            ImGui::TextWrapped("%s", Tf("{} address bits allow {} addresses. Memory size is set separately.",
+                bits, ValueGuide::AddressCount(bits)).c_str());
+    }
     if (doc.contains("instruction_set")) {
         int def_opcode = 8;
         if (doc.contains("data_bus") && doc["data_bus"].contains("width"))
@@ -864,6 +884,10 @@ inline void DrawRegisterEditor(ConfiguratorState &st, nlohmann::json &reg,
             st.MarkDirty();
             PushUndoSnapshot(st);
         }
+    }
+    if (reg.contains("role") && reg["role"].is_string()) {
+        const auto *meaning = ValueGuide::Role(reg["role"].get<std::string>());
+        if (*meaning) ImGui::TextWrapped("%s", meaning);
     }
     EditJsonBool(st, T("Coprocessor register"), reg, "coproc", false);
     HelpMarker(T("Microcode can access this register with coproc_read and coproc_write.\n"
@@ -1241,12 +1265,17 @@ inline void DrawMemoryTab(ConfiguratorState &st) {
         doc["memory"] = nlohmann::json::object();
     nlohmann::json &mem = doc["memory"];
     EditJsonWordText(st, T("Memory size (bytes)"), mem, "size", "mem:size");
+    const auto size = ConfigGuide::Number(mem, "size");
+    if (size && *size)
+        ImGui::TextWrapped("%s", Tf("Addresses start at 0. The last address is {}.",
+            FormatConfigAddress(doc, *size - 1)).c_str());
     {
         static const char *archs[] = {"von_neumann", "harvard"};
         EditJsonCombo(st, T("Architecture"), mem, "architecture", archs, 2,
                       "von_neumann");
-        HelpMarker(T("Von Neumann shares one memory for code and data; "
-                   "Harvard keeps them separate."));
+        ImGui::TextWrapped("%s", mem.contains("architecture") && mem["architecture"] == "harvard"
+            ? T("Harvard: program and data are separate. The same address can hold an instruction and a different data value.")
+            : T("Von Neumann: program and data share memory. Writing data over a command can change the program."));
     }
     {
         static const char *ends[] = {"little", "big"};
@@ -1256,6 +1285,7 @@ inline void DrawMemoryTab(ConfiguratorState &st) {
     }
     ImGui::Separator();
     ImGui::Text("%s", T("Memory segments:"));
+    ImGui::TextWrapped("%s", T("R allows reading, W allows writing and X allows running instructions."));
     if (!mem.contains("segments") || !mem["segments"].is_array())
         mem["segments"] = nlohmann::json::array();
     nlohmann::json &segs = mem["segments"];
@@ -1267,13 +1297,17 @@ inline void DrawMemoryTab(ConfiguratorState &st) {
                               st.sel_segment == static_cast<int>(i)))
             st.sel_segment = static_cast<int>(i);
     }
-    if (ImGui::SmallButton(T("+ Add segment"))) {
+    const auto gap = ConfigGuide::FreeRange(mem, segs, false);
+    ImGui::BeginDisabled(!gap);
+    const bool add = ImGui::SmallButton(T("+ Add segment"));
+    ImGui::EndDisabled();
+    if (!gap)
+        ImGui::TextWrapped("%s", T("Check the ranges. If memory is full, shorten a segment to make room."));
+    if (add && gap) {
         segs.push_back({{"name", "SEG"},
-                        {"start", "0x0000"},
-                        {"end", "0xFFFF"},
-                        {"R", true},
-                        {"W", true},
-                        {"X", false}});
+                        {"start", FormatConfigAddress(doc, gap->start)},
+                        {"end", FormatConfigAddress(doc, gap->end)},
+                        {"R", true}, {"W", true}, {"X", segs.empty()}});
         st.sel_segment = static_cast<int>(segs.size()) - 1;
         st.ClearTextBufs();
         st.MarkDirty();
@@ -1288,6 +1322,12 @@ inline void DrawMemoryTab(ConfiguratorState &st) {
         EditJsonString(st, T("Name"), seg, "name", base + "/name");
         EditJsonWordText(st, T("Start"), seg, "start", base + "/start");
         EditJsonWordText(st, T("End"), seg, "end", base + "/end");
+        const auto bounds = ConfigGuide::Bounds(seg, false);
+        if (!bounds || !size || bounds->end >= *size)
+            ImGui::TextWrapped("%s", T("Use two addresses inside memory. The end must be at least the start."));
+        else
+            ImGui::TextWrapped("%s", Tf("Size in bytes, including both ends: {}",
+                word_to_dec_string(bounds->end - bounds->start + 1)).c_str());
         EditJsonBool(st, T("Read (R)"), seg, "R", true);
         EditJsonBool(st, T("Write (W)"), seg, "W", true);
         EditJsonBool(st, T("Execute (X)"), seg, "X", true);
@@ -1319,6 +1359,7 @@ inline void DrawAluTab(ConfiguratorState &st) {
     if (!alu.contains("operations"))
         alu["operations"] = nlohmann::json::array();
 
+    ImGui::TextWrapped("%s", T("The ALU calculates a result. Flags record details about it so an instruction can decide whether to jump."));
     ImGui::Text("%s", T("Flags:"));
     BeginResizableColumn(st, "flag_list", 180, 180);
     for (size_t i = 0; i < alu["flags"].size(); ++i) {
@@ -1342,6 +1383,11 @@ inline void DrawAluTab(ConfiguratorState &st) {
         nlohmann::json &flag = alu["flags"][st.sel_flag];
         const std::string base = "flag/" + std::to_string(st.sel_flag);
         EditJsonString(st, T("Name"), flag, "name", base + "/name");
+        if (flag.contains("name")) {
+            const auto users = ConfigGuide::Users(alu["operations"], flag["name"], true);
+            ImGui::TextWrapped("%s", users.empty() ? T("No operation has a rule for this flag.")
+                : Tf("Operations with a rule for this flag: {}", users).c_str());
+        }
         EditJsonInt(st, T("Bit"), flag, "bit", 0, 0, 127);
         ImGui::TextUnformatted(T("Type"));
         HelpMarker(T("Optional name for use in branch conditions, e.g. zero, carry or parity.\n"
@@ -1407,6 +1453,12 @@ inline void DrawAluTab(ConfiguratorState &st) {
         nlohmann::json &op = alu["operations"][st.sel_alu_op];
         const std::string base = "aluop/" + std::to_string(st.sel_alu_op);
         EditJsonString(st, T("Name"), op, "name", base + "/name");
+        if (op.contains("name") && doc.contains("instruction_set") &&
+            doc["instruction_set"].contains("instructions")) {
+            const auto users = ConfigGuide::Users(doc["instruction_set"]["instructions"], op["name"], false);
+            ImGui::TextWrapped("%s", users.empty() ? T("No instruction names this operation in its microcode.")
+                : Tf("Instructions using this operation: {}", users).c_str());
+        }
         EditJsonInt(st, T("Code"), op, "code", 0, 0, 255);
         EditJsonInt(st, T("Latency (cycles)"), op, "latency", 1, 1, 1000000);
         const int mode = op.contains("program") ? 1 : 0;
@@ -1812,6 +1864,39 @@ inline void EditMicroOpArg(ConfiguratorState &st, const nlohmann::json &doc,
     }
 }
 
+inline int AvailableOpcode(const nlohmann::json &doc) {
+    return ConfigDiagnostics::Detail::FirstFreeOpcode(doc, ConfigDiagnostics::BuildContext(doc));
+}
+
+// Use the assembler itself so bit packing, padding and byte order match the simulator.
+inline void DrawEncodedExample(ConfiguratorState &st) {
+    if (st.preview_version != st.doc_version || st.preview_index != st.sel_instruction) {
+        st.preview_version = st.doc_version;
+        st.preview_index = st.sel_instruction;
+        st.preview_source.clear();
+        st.preview_bytes.clear();
+        try {
+            const auto cfg = Config::from_json(st.doc);
+            const auto &inst = cfg.instructions.at(st.sel_instruction);
+            const auto source = Learning::Example(cfg, inst);
+            const auto code = Assembler(cfg).assemble(source);
+            for (const auto byte : code) {
+                if (!st.preview_bytes.empty()) st.preview_bytes += " ";
+                st.preview_bytes += word_to_hex_string(byte, 8);
+            }
+            st.preview_source = source;
+        } catch (const std::exception &) {
+            // Incomplete edits are expected. Diagnostics provide the actionable details.
+            st.preview_bytes.clear();
+        }
+    }
+    if (st.preview_bytes.empty() || st.text_no_resync.count("inst/" + std::to_string(st.sel_instruction) + "/encoding"))
+        ImGui::TextWrapped("%s", T("Check the encoding and the Problems tab to see a compiled example."));
+    else
+        ImGui::TextWrapped("%s", Tf("Example at address 0: {}   Bytes in memory (hex): {}",
+                                   st.preview_source, st.preview_bytes).c_str());
+}
+
 inline void DrawInstructionsTab(ConfiguratorState &st) {
     nlohmann::json &doc = st.doc;
     if (!doc.contains("instruction_set") ||
@@ -1850,10 +1935,10 @@ inline void DrawInstructionsTab(ConfiguratorState &st) {
     }
     if (ImGui::SmallButton(T("+ Add instruction"))) {
         const int opcode =
-            FirstFreeCode(insts, "opcode", 65535);
+            AvailableOpcode(doc);
         if (opcode < 0) {
             st.action_msg =
-                T("No free instruction opcode left (0-65535 are all used).");
+                T("All codes of this width are in use. Free a code or increase the opcode width in System.");
         } else {
             nlohmann::json fresh_inst;
             fresh_inst["name"] = "NEW";
@@ -1879,6 +1964,7 @@ inline void DrawInstructionsTab(ConfiguratorState &st) {
         const std::string base = "inst/" + std::to_string(st.sel_instruction);
         ImGui::TextUnformatted(inst.value("name", "?").c_str());
         if (ImGui::CollapsingHeader(T("Instruction definition"), ImGuiTreeNodeFlags_DefaultOpen)) {
+            ImGui::TextWrapped("%s", T("The name is what you type in a program. The opcode is the number the processor uses to recognize it."));
             if (ImGui::BeginTable("InstructionFields", 2, ImGuiTableFlags_SizingStretchSame)) {
                 ImGui::TableNextColumn();
                 ImGui::TextUnformatted(T("Name"));
@@ -1948,6 +2034,7 @@ inline void DrawInstructionsTab(ConfiguratorState &st) {
             }
             if (ImGui::IsItemDeactivatedAfterEdit())
                 PushUndoSnapshot(st);
+            DrawEncodedExample(st);
             if (ImGui::CollapsingHeader(T("How encoding works"))) {
                 ImGui::TextWrapped("%s", T("Encoding describes the order of bit fields in a machine instruction. "
                                            "The assembler packs them in this order and the CPU decoder reads them back."));
@@ -1961,6 +2048,7 @@ inline void DrawInstructionsTab(ConfiguratorState &st) {
             }
         }
         if (ImGui::CollapsingHeader(T("Microcode"), ImGuiTreeNodeFlags_DefaultOpen)) {
+            ImGui::TextWrapped("%s", T("List the steps in execution order. Use @ for an input from the command, $ for a fixed register and # for a constant."));
             ImGui::TextDisabled("%s", T("Drag the bottom edge to resize the microcode editor."));
             const float line = ImGui::GetFrameHeightWithSpacing();
             ImGui::SetNextWindowSizeConstraints(ImVec2(0.0f, line * 7.0f),
@@ -2067,7 +2155,7 @@ inline void DrawInstructionsTab(ConfiguratorState &st) {
             }
             ImGui::EndChild();
         }
-        if (ImGui::CollapsingHeader(T("Preview and problems"))) {
+        if (ImGui::CollapsingHeader(T("Preview and problems"), ImGuiTreeNodeFlags_DefaultOpen)) {
             DrawInstructionPreview(doc, inst);
             ImGui::Separator();
             DrawInstructionProblems(st, doc, inst);
@@ -2767,18 +2855,32 @@ inline void DrawPeripheralsTab(ConfiguratorState &st) {
                               st.sel_peripheral == static_cast<int>(i)))
             st.sel_peripheral = static_cast<int>(i);
     }
-    if (ImGui::SmallButton(T("+ Add peripheral"))) {
-        periphs.push_back({{"name", "Peripheral"},
-                           {"type", "text_display"},
-                           {"address_start", "0x0000"},
-                           {"address_end", "0x0000"}});
+    const auto free = doc.contains("memory")
+        ? ConfigGuide::FreeRange(doc["memory"], periphs, true) : std::nullopt;
+    ImGui::BeginDisabled(!free);
+    const bool add = ImGui::SmallButton(T("+ Add peripheral"));
+    const bool timer = ImGui::SmallButton(T("Insert example peripheral"));
+    ImGui::EndDisabled();
+    if (!free)
+        ImGui::TextWrapped("%s", T("Check memory size and device ranges. Each new device needs a free address."));
+    if ((add || timer) && free) {
+        const std::string prefix = timer ? "ExampleTimer" : "Peripheral";
+        std::string name = prefix;
+        for (int n = 2; std::any_of(periphs.begin(), periphs.end(), [&](const auto &p) {
+                 return p.contains("name") && p["name"] == name;
+             }); ++n)
+            name = prefix + std::to_string(n);
+        auto device = timer ? ExampleItems::ExamplePeripheral(name)
+                            : nlohmann::json{{"name", name}, {"type", "text_display"}};
+        // COUNT needs only one byte, even on a CPU with very little memory.
+        device["address_start"] = device["address_end"] = FormatConfigAddress(doc, free->start);
+        periphs.push_back(std::move(device));
         st.sel_peripheral = static_cast<int>(periphs.size()) - 1;
+        st.filter_peripherals.clear();
         st.ClearTextBufs();
         st.MarkDirty();
         PushUndoSnapshot(st);
     }
-    if (ImGui::SmallButton(T("Insert example peripheral")))
-        InsertExamplePeripheral(st);
     EndResizableColumnPair(st, "periph_list", "periph_editor");
     if (!periphs.empty()) {
         st.sel_peripheral = std::clamp(st.sel_peripheral, 0,
@@ -2826,6 +2928,16 @@ inline void DrawPeripheralsTab(ConfiguratorState &st) {
                     EditJsonWordText(st, "##device_end", p, "address_end", base + "/address_end");
                 }
                 ImGui::EndTable();
+            }
+            if (const auto range = ConfigGuide::Bounds(p, true)) {
+                for (const auto &other : periphs) {
+                    if (&other == &p) continue;
+                    const auto used = ConfigGuide::Bounds(other, true);
+                    if (used && used->start <= range->end && range->start <= used->end)
+                        ImGui::TextWrapped("%s", Tf("Address {} is also used by {}. Check which device should respond.",
+                            FormatConfigAddress(doc, std::max(range->start, used->start)),
+                            other.value("name", "?")).c_str());
+                }
             }
             ImGui::TextWrapped("%s", PeripheralTypeDescription(p.value("type", "text_display")));
             if (p.value("type", "text_display") != "input")
@@ -3536,10 +3648,10 @@ inline bool DuplicateSelectedItem(ConfiguratorState &st) {
             st.sel_instruction >= static_cast<int>(insts.size()))
             return false;
         const nlohmann::json &src = insts[st.sel_instruction];
-        const int code = FirstFreeCode(insts, "opcode", 65535);
+        const int code = AvailableOpcode(doc);
         if (code < 0) {
             st.action_msg =
-                T("No free instruction opcode left (0-65535 are all used).");
+                T("All codes of this width are in use. Free a code or increase the opcode width in System.");
             return false;
         }
         nlohmann::json copy = DuplicateItem(
@@ -3611,6 +3723,21 @@ inline bool DuplicateSelectedItem(ConfiguratorState &st) {
         nlohmann::json copy = DuplicateItem(
             src,
             UniqueCopyName(ItemNames(periphs), src.value("name", "?")));
+        const auto bounds = ConfigGuide::Bounds(src, true);
+        const auto space = bounds && st.doc.contains("memory")
+            ? ConfigGuide::FreeRange(st.doc["memory"], periphs, true,
+                                     bounds->end - bounds->start + 1)
+            : std::nullopt;
+        if (!space) {
+            st.action_msg = T("Cannot place the copy. Check device addresses and free a contiguous range of the same size.");
+            return false;
+        }
+        if (copy.contains("address")) {
+            copy["address"] = FormatConfigAddress(st.doc, space->start);
+        } else {
+            copy["address_start"] = FormatConfigAddress(st.doc, space->start);
+            copy["address_end"] = FormatConfigAddress(st.doc, space->end);
+        }
         periphs.push_back(copy);
         st.sel_peripheral = static_cast<int>(periphs.size()) - 1;
         st.ClearTextBufs();
@@ -3679,85 +3806,6 @@ inline void HelpMarker(const char *text) {
     ImGui::TextDisabled("(?)");
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("%s", text);
-}
-
-// Parse a word value ("0x3000", "123", 123) to an integer; -1 when
-// it is not a number.
-inline int ExampleWordValue(const nlohmann::json &v) {
-    try {
-        if (v.is_number_integer())
-            return v.get<int>();
-        if (v.is_number_unsigned())
-            return static_cast<int>(v.get<unsigned>());
-        if (v.is_string()) {
-            const std::string s = Trim(v.get<std::string>());
-            if (s.empty())
-                return -1;
-            size_t used = 0;
-            const long n = std::stol(s, &used, 0);
-            if (used != s.size())
-                return -1;
-            return static_cast<int>(n);
-        }
-    } catch (...) {
-    }
-    return -1;
-}
-
-// Insert the example timer peripheral (see example_items.hpp).
-// The builder always uses 0x3000-0x3003, so the range is shifted
-// forward by 4 until it no longer overlaps an existing peripheral:
-// inserting a second example stays valid instead of flagging an
-// overlap in Problems.
-inline void InsertExamplePeripheral(ConfiguratorState &st) {
-    nlohmann::json &doc = st.doc;
-    if (!doc.contains("peripherals") || !doc["peripherals"].is_array())
-        doc["peripherals"] = nlohmann::json::array();
-    nlohmann::json &periphs = doc["peripherals"];
-    const std::string name =
-        UniqueCopyName(ItemNames(periphs), "ExampleTimer");
-    nlohmann::json example = ExampleItems::ExamplePeripheral(name);
-    int start = ExampleWordValue(example["address_start"]);
-    int end = ExampleWordValue(example["address_end"]);
-    if (start >= 0 && end >= start) {
-        bool overlap = true;
-        while (overlap) {
-            overlap = false;
-            for (const auto &p : periphs) {
-                const int os =
-                    p.contains("address_start")
-                        ? ExampleWordValue(p["address_start"])
-                        : -1;
-                const int oe =
-                    p.contains("address_end")
-                        ? ExampleWordValue(p["address_end"])
-                        : -1;
-                if (os < 0 || oe < os)
-                    continue;
-                if (start <= oe && os <= end) {
-                    overlap = true;
-                    break;
-                }
-            }
-            if (overlap) {
-                start += 4;
-                end += 4;
-            }
-        }
-        if (start != ExampleWordValue(example["address_start"])) {
-            std::ostringstream ss;
-            ss << "0x" << std::hex << start;
-            example["address_start"] = ss.str();
-            std::ostringstream es;
-            es << "0x" << std::hex << end;
-            example["address_end"] = es.str();
-        }
-    }
-    periphs.push_back(example);
-    st.sel_peripheral = static_cast<int>(periphs.size()) - 1;
-    st.ClearTextBufs();
-    st.MarkDirty();
-    PushUndoSnapshot(st);
 }
 
 // Insert the MathCoProcessor-style sample hook (see
@@ -3953,6 +4001,49 @@ inline void DrawTopBar(ConfiguratorState &st) {
     }
 }
 
+inline void DrawProcessorGuide(ConfiguratorState &st) {
+    if (st.guide_step < 0 || Tour::S().active) return;
+    struct Stage { const char *tab, *title, *hint; };
+    static constexpr Stage stages[] = {
+        {"System", "Choose data and address widths", "Data width limits the values you can process. For example, 8 bits hold 0 to 255 unsigned. Address width determines how many locations you can address."},
+        {"Registers", "Give values a place to live", "Add a register for calculations. Assign the program counter role to the register that points to the next command."},
+        {"Memory", "Choose where the program runs", "Check that the start address is executable. With separate program and data memory, check both address spaces."},
+        {"ALU", "Define calculations", "For addition, try a + b. Give the operation a name so instructions can use it. Skip this step if you need no calculations."},
+        {"Instructions", "Build a command", "Choose an unused opcode. Define the inputs and the steps to perform. A command with no inputs and one halt step makes a simple first test."},
+        {"Peripherals", "Connect devices (optional)", "Choose an unused address range for each device. If you have no devices, continue to the checks."},
+        {"Problems", "Check and try the processor", "Open a problem to jump to its field. When the configuration is valid, use Run simulator with configuration above."}
+    };
+    constexpr int last = int(std::size(stages)) - 1;
+    const auto &stage = stages[st.guide_step];
+    ImGui::PushID("processor-guide");
+    ImGui::TextWrapped("%d / %d   %s", st.guide_step + 1, last + 1, T(stage.title));
+    ImGui::TextWrapped("%s", T(stage.hint));
+    for (const auto &issue : st.problems) {
+        if (issue.nav_tab == stage.tab) {
+            ImGui::TextWrapped("%s  %s", issue.problem.c_str(), issue.fix.c_str());
+            break;
+        }
+    }
+    if (st.guide_step == last)
+        ImGui::TextWrapped("%s", st.validation_msg.c_str());
+    const int current = st.guide_step;
+    ImGui::BeginDisabled(current == 0);
+    if (ImGui::Button(T("Previous step"))) st.goto_tab = stages[--st.guide_step].tab;
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    if (current < last) {
+        if (ImGui::Button(T("Continue guide"))) st.goto_tab = stages[++st.guide_step].tab;
+        ImGui::SameLine();
+    }
+    if (st.active_tab != stage.tab && st.goto_tab.empty()) {
+        if (ImGui::Button(T("Show this step"))) st.goto_tab = stage.tab;
+        ImGui::SameLine();
+    }
+    if (ImGui::Button(T("Close guide"))) st.guide_step = -1;
+    ImGui::PopID();
+    ImGui::Separator();
+}
+
 } // namespace ConfiguratorDetail
 
 inline void UI_Configurator(ConfiguratorState &st) {
@@ -3972,6 +4063,7 @@ inline void UI_Configurator(ConfiguratorState &st) {
         Tour::AnchorRect("#topbar", ImVec2(w->Pos.x, topbar_y0),
                          ImVec2(w->Pos.x + w->Size.x, ImGui::GetCursorScreenPos().y));
     }
+    ConfiguratorDetail::DrawProcessorGuide(st);
     if (ImGui::BeginTabBar("ConfiguratorTabs")) {
         {
             const ImGuiWindow *w = ImGui::GetCurrentWindow();

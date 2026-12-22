@@ -233,8 +233,8 @@ void Memory::reset() {
 }
 
 void Memory::map_io_region(word_t start, word_t end, MMIO_ReadCallback r_cb,
-                           MMIO_WriteCallback w_cb) {
-    io_regions_.push_back({start, end, r_cb, w_cb});
+                           MMIO_WriteCallback w_cb, const std::string &device_name) {
+    io_regions_.push_back({start, end, r_cb, w_cb, device_name});
 }
 
 void Memory::reset_io_hooks() { io_regions_.clear(); }
@@ -252,7 +252,7 @@ const MMIORegion *Memory::find_io_region(word_t address) const {
 
 void Memory::map_port_region(word_t start, word_t end,
                              MMIO_ReadCallback r_cb, MMIO_WriteCallback w_cb) {
-    port_regions_.push_back({start, end, r_cb, w_cb});
+    port_regions_.push_back({start, end, r_cb, w_cb, {}});
 }
 
 word_t Memory::port_read(word_t port) {

@@ -30,7 +30,7 @@ struct Text {
     const char *en;
 };
 
-enum class Action { None, LoadSample };
+enum class Action { None, LoadSample, StepInstruction, Rewind };
 
 struct Step {
     // nullptr: centered bubble, no spotlight. "#name": rect registered with
@@ -50,6 +50,7 @@ struct State {
     int entered_index = -1; // step whose "on enter" work has run
     int warmup_frames = 0;  // windows need a frame or two before they have a rect
     ImVec2 bubble_size = ImVec2(0, 0);
+    bool action_error = false;
     std::string action_result; // host's feedback for the step's action button
     std::map<std::string, ImRect> anchors;
     std::function<void(const char *tab)> on_tab;
@@ -264,13 +265,18 @@ inline void Draw() {
     ImGui::TextUnformatted(Pick(step.body));
     ImGui::PopTextWrapPos();
 
-    if (step.action == Action::LoadSample && s.on_action) {
+    if (step.action != Action::None && s.on_action) {
         ImGui::Spacing();
-        if (ImGui::Button(Tr("Vložit a nahrát ukázkový program", "Load a sample program")))
+        const char *label = step.action == Action::StepInstruction ? T("Next instruction") :
+            step.action == Action::Rewind ? T("Step back") :
+            Tr("Připravit program od začátku", "Prepare program from the start");
+        if (ImGui::Button(label)) {
+            s.action_error = false;
             s.on_action(step.action);
+        }
         if (!s.action_result.empty()) {
             ImGui::PushTextWrapPos(width - 28.0f);
-            ImGui::TextColored(ImVec4(1.0f, 0.5f, 0.4f, 1.0f), "%s", s.action_result.c_str());
+            ImGui::TextColored(s.action_error ? ImVec4(1, .5f, .4f, 1) : ImGui::GetStyleColorVec4(ImGuiCol_Text), "%s", s.action_result.c_str());
             ImGui::PopTextWrapPos();
         }
     }

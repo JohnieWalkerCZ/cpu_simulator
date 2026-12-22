@@ -14,7 +14,13 @@ class Assembler {
     std::vector<uint8_t> assemble(const std::string &source,
                                   word_t load_address = 0);
 
+    using SourceLines = std::unordered_map<word_t, size_t, WordHash>;
+    const SourceLines &source_lines() const { return source_lines_; }
+    size_t error_line() const { return line_number_; }
+
   private:
+    SourceLines source_lines_;
+    size_t line_number_ = 0;
     const Config &config_;
     int reg_field_width_;
     int opcode_field_width_;

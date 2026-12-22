@@ -24,7 +24,7 @@ CPU::CPU(Config &cfg)
             },
             [&dp, start = dp.get_start_address()](word_t addr, word_t val) {
                 dp.write(addr - start, val);
-            });
+            }, dp.get_name());
     }
 
     reset();

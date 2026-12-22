@@ -35,10 +35,10 @@ inline ImGuiID WorkspaceDockId(const ImGuiViewport &viewport) {
     return ImHashStr("DockSpace", 0, ImHashStr(host));
 }
 
-inline bool BeginWorkspaceToolbar(const char *id) {
+inline bool BeginWorkspaceToolbar(const char *id, int rows = 1) {
     const ImGuiStyle &style = ImGui::GetStyle();
     return ImGui::BeginViewportSideBar(id, ImGui::GetMainViewport(), ImGuiDir_Up,
-                                      ImGui::GetFrameHeight() + 2.0f * style.WindowPadding.y,
+                                      ImGui::GetFrameHeight() + (rows - 1) * ImGui::GetFrameHeightWithSpacing() + 2.0f * style.WindowPadding.y,
                                       ImGuiWindowFlags_NoSavedSettings |
                                           ImGuiWindowFlags_NoScrollbar);
 }
@@ -53,13 +53,15 @@ inline WorkspacePage DrawWorkspaceHome() {
                                              ImGuiWindowFlags_NoMove |
                                              ImGuiWindowFlags_NoSavedSettings);
     ImGui::TextUnformatted("CPU Sandbox");
-    ImGui::TextWrapped("%s", T("Run an assembly program or design a processor."));
+    I18n::DrawLanguageCombo();
+    ImGui::TextWrapped("%s", T("Follow a command from the program to its result. Open the simulator and choose Tour for a guided lesson."));
+    ImGui::TextWrapped("%s", T("An .asm file contains program commands. A .json file describes the processor that runs them."));
     ImGui::Spacing();
     PushPrimaryButton();
-    const bool simulator = ImGui::Button(T("Simulator"));
+    const bool simulator = ImGui::Button(T("Run a program"));
     ImGui::PopStyleColor(2);
     ImGui::SameLine();
-    const bool configurator = ImGui::Button(T("Configurator"));
+    const bool configurator = ImGui::Button(T("Design a processor"));
     ImGui::End();
     if (simulator)
         return WorkspacePage::Simulator;

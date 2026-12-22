@@ -51,6 +51,10 @@ class ExecutionHistory {
         return true;
     }
 
+    const CPU::Snapshot *previous() const {
+        return cursor_ ? &states_[cursor_ - 1] : nullptr;
+    }
+
     bool at_live() const { return cursor_ == states_.size(); }
     size_t size() const { return states_.size(); }
     size_t cursor() const { return cursor_; }

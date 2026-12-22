@@ -16,6 +16,7 @@
 // buses at the bottom, so no wire has to cross a block. Idle wires are drawn
 // dim; the ones the current step uses light up with their value.
 #include "ui_common.hpp"
+#include "learning.hpp"
 #include "ui_cpu_pointlist.hpp"
 #include <algorithm>
 #include <cmath>
@@ -164,8 +165,10 @@ inline int ArgRegister(const std::string &arg, const DecodedInstruction &inst,
             int r = regs.find_by_role("stack_pointer");
             return r != -1 ? r : regs.find_by_role("sp");
         }
-        if (role == "FLAGS")
-            return regs.find_by_role("status_flags");
+        if (role == "FLAGS") {
+            const int r = regs.find_by_role("status_flags");
+            return r != -1 ? r : regs.find_by_role("flags");
+        }
         for (size_t i = 0; i < regs.get_defs().size(); ++i)
             if (regs.get_defs()[i].name == role)
                 return static_cast<int>(i);
@@ -222,6 +225,8 @@ inline void UI_SystemSchematic(CPU &cpu, GUIState &gui, bool teaching = false) {
     ImGui::Begin(I18n::Win("System Schematic", teaching ? "TeachingSchematic" : nullptr),
                  nullptr, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse |
                               (teaching ? ImGuiWindowFlags_NoMove : ImGuiWindowFlags_None));
+    if (gui.cpu_error_message.empty())
+        ImGui::TextWrapped("%s", Learning::Transfer(cpu).c_str());
     // Scrollable canvas; the mouse wheel zooms instead of scrolling.
     ImGui::BeginChild("SchematicCanvas", ImVec2(0, 0), false,
                       ImGuiWindowFlags_HorizontalScrollbar |
@@ -508,7 +513,7 @@ inline void UI_SystemSchematic(CPU &cpu, GUIState &gui, bool teaching = false) {
             if (action == "branch")
                 sub += h.branch_taken ? T(" (taken)") : T(" (not taken)");
         } else if (halted) {
-            sub = T("the program executed HLT");
+            sub = inst.name;
         } else if (state == ExecutionState::DECODE) {
             sub = T("decoding the instruction word");
         } else if (state == ExecutionState::DONE) {
@@ -794,29 +799,45 @@ inline void UI_SystemSchematic(CPU &cpu, GUIState &gui, bool teaching = false) {
     }
 
     // ===================== 4. Click targets =====================
-    auto focus_on = [&](const char *id, float x, float y, float w, float hgt,
-                        const char *panel, const char *tip) {
+    auto block = [&](const char *id, float x, float y, float w, float hgt,
+                     const char *panel, const char *basic_panel, const char *tip) {
+        ImGui::PushID(id);
         ImGui::SetCursorScreenPos(v.P(x, y));
-        if (ImGui::InvisibleButton(id, ImVec2(std::max(v.S(w), 1.0f),
-                                              std::max(v.S(hgt), 1.0f))))
-            ImGui::SetWindowFocus(I18n::WinId(panel));
-        if (ImGui::IsItemHovered())
-            ImGui::SetTooltip("%s", tip);
+        if (ImGui::InvisibleButton("##block", ImVec2(std::max(v.S(w), 1.0f),
+                                                     std::max(v.S(hgt), 1.0f))))
+            ImGui::OpenPopup("##explain");
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tip);
+        ImGui::SetNextWindowSize(ImVec2(std::min(ImGui::GetFontSize()*30.f,
+            ImGui::GetMainViewport()->WorkSize.x * .9f), 0));
+        if (ImGui::BeginPopup("##explain")) {
+            ImGui::TextWrapped("%s", tip);
+            const auto target = teaching ? basic_panel : panel;
+            if (target && ImGui::Button(T("Open related panel"))) {
+                ImGui::CloseCurrentPopup();
+                ImGui::SetWindowFocus(I18n::WinId(target));
+                if (teaching && std::string_view(target) == "TeachingProgramExecution")
+                    gui.execution_focus = GUIState::ExecutionFocus::Microcode;
+            } else if (!target && panel) {
+                ImGui::TextWrapped("%s", Tf("For more detail, open {} in Advanced mode.", T(panel)).c_str());
+            }
+            ImGui::EndPopup();
+        }
+        ImGui::PopID();
     };
-    focus_on("##cu", cu_x, cu_y, cu_w, cu_h, "Micro-op Pipeline",
-             T("Control unit: fetch, decode and execute phases.\n"
-             "Click for the micro-op pipeline."));
-    focus_on("##regs", reg_x, blocks_y, reg_w, reg_h, "Register File",
-             T("Top-level registers; a sub-register access lights its parent.\n"
-             "Click for the Register File."));
-    focus_on("##alu", alu_x, alu_y, alu_w, alu_h, "ALU Monitor",
-             T("ALU: result = A op B.\nClick for the ALU Monitor."));
-    focus_on("##mem", mem_x, blocks_y, mem_w, dmem_y + dmem_h - blocks_y,
-             "Memory Explorer",
-             T("Memory segments and their permissions.\nClick for the Memory Explorer."));
-    focus_on("##per", per_x, blocks_y, per_w, per_h, "I/O Peripherals",
-             T("Memory-mapped peripherals on the system buses.\n"
-             "Click for I/O Peripherals."));
+    block("##cu", cu_x, cu_y, cu_w, cu_h, "Micro-op Pipeline", "TeachingProgramExecution",
+          T("The control unit reads the instruction and tells the other blocks which steps to perform."));
+    block("##regs", reg_x, blocks_y, reg_w, reg_h, "Register File", "TeachingRegisters",
+          T("Registers hold values the processor is using. A change to part of a register also changes the whole register."));
+    block("##alu", alu_x, alu_y, alu_w, alu_h, "ALU Monitor", nullptr,
+          T("The ALU calculates results from its inputs. The processor design defines which calculations are available."));
+    block("##mem", mem_x, blocks_y, mem_w, dmem_y + dmem_h - blocks_y, "Memory Explorer", nullptr,
+          harvard ? T("This processor keeps commands and data in separate memories.") :
+                    T("This processor stores commands and data in the same memory."));
+    const bool devices = !config.peripherals.empty();
+    block("##per", per_x, blocks_y, per_w, per_h, devices ? "I/O Peripherals" : nullptr,
+          devices ? "TeachingPeripherals" : nullptr,
+          devices ? T("Devices exchange values with the processor at assigned addresses.") :
+                    T("No devices are connected to this processor."));
 
     // Canvas extent (without pan) so the scrollbars cover the diagram.
     natural_size = ImVec2(lane_x1 + 24.0f, dbus_y + 30.0f);
@@ -859,13 +880,16 @@ inline void UI_SystemSchematic(CPU &cpu, GUIState &gui, bool teaching = false) {
             const char *name;
             ImU32 color;
             bool dashed;
+            const char *meaning;
         };
-        const Item items[] = {{T("Address"), pal.abus, false},
-                              {T("Data"), pal.dbus, false},
-                              {T("Instruction"), pal.ibus, false},
-                              {"ALU", pal.alu, false},
-                              {T("Write-back"), pal.write, false},
-                              {T("Control"), pal.ctrl, true}};
+        const Item items[] = {
+            {T("Address"), pal.abus, false, T("Selects where to read or write.")},
+            {T("Data"), pal.dbus, false, T("Carries the value being read or written.")},
+            {T("Instruction"), pal.ibus, false, T("Carries the command from memory to the processor.")},
+            {"ALU", pal.alu, false, T("Carries the inputs of a calculation.")},
+            {T("Write-back"), pal.write, false, T("Carries the result back to a register.")},
+            {T("Control"), pal.ctrl, true, T("Tells a block what to do next.")}
+        };
         float x = win.x + 8.0f;
         for (const auto &item : items) {
             const float item_w = 23.0f + ImGui::CalcTextSize(item.name).x;
@@ -879,6 +903,9 @@ inline void UI_SystemSchematic(CPU &cpu, GUIState &gui, bool teaching = false) {
                 overlay->AddLine(ImVec2(x, y), ImVec2(x + 18.0f, y), item.color, 3.0f);
             overlay->AddText(ImVec2(x + 23.0f, y - ImGui::GetFontSize() / 2.0f),
                              IM_COL32(200, 200, 200, 255), item.name);
+            if (ImGui::IsWindowHovered() && ImGui::IsMouseHoveringRect(
+                    ImVec2(x, win.y), ImVec2(x + item_w, win.y + bar_h)))
+                ImGui::SetTooltip("%s", item.meaning);
             x += item_w + 14.0f;
         }
     }

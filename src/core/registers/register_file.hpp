@@ -14,6 +14,7 @@ class RegisterFile {
     void write(const std::string &name, word_t value);
 
     word_t read(size_t index) const;
+    static word_t read_from(const RegisterDef &def, const std::vector<word_t> &values);
     void write(size_t index, word_t value);
 
     word_t get_pc() const;

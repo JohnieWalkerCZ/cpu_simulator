@@ -1,6 +1,7 @@
 #pragma once
 #include "peripheral_register_map.hpp"
 #include "ui_common.hpp"
+#include "learning.hpp"
 #include <algorithm>
 
 // Peripheral parameter helpers (parameters are stored as strings).
@@ -30,6 +31,12 @@ inline void UI_Peripherals(CPU &cpu, const Config &config,
         return;
     }
 
+    ImGui::TextWrapped("%s", T("A peripheral is a connected device. The processor reads or writes its assigned addresses to communicate with it."));
+    const auto &last = cpu.get_executor().last_device_access();
+    if (last.cycle) {
+        ImGui::TextWrapped("%s", T("Last device transfer"));
+        ImGui::TextWrapped("%s", Learning::DeviceEvent(config, last).c_str());
+    }
     for (const auto &def : config.peripherals) {
         if (ImGui::CollapsingHeader(def.name.c_str(), teaching ? ImGuiTreeNodeFlags_None
                                                               : ImGuiTreeNodeFlags_DefaultOpen)) {
@@ -259,7 +266,7 @@ inline void InitializePeripherals(CPU &cpu, PeripheralsState &p_state) {
                         p_state.console_buffers[name] += '\n';
                     else if (val >= 32 && val <= 126)
                         p_state.console_buffers[name] += (char)val;
-                });
+                }, def.name);
         }
     }
 
@@ -283,7 +290,7 @@ inline void InitializePeripherals(CPU &cpu, PeripheralsState &p_state) {
                 size_t i = (size_t)(addr - start);
                 if (i < c.size())
                     c[i] = (val != 0);
-            });
+            }, def.name);
     }
 
     for (const auto &def : cpu.get_config().peripherals) {
@@ -339,7 +346,7 @@ inline void InitializePeripherals(CPU &cpu, PeripheralsState &p_state) {
                     }
                     default: break;
                     }
-                });
+                }, def.name);
         } else {
             // One data word per pixel: address_start + y*width + x.
             cpu.get_memory().map_io_region(
@@ -355,7 +362,7 @@ inline void InitializePeripherals(CPU &cpu, PeripheralsState &p_state) {
                     const size_t i = static_cast<size_t>(addr - start);
                     if (i < b.raw.size())
                         b.raw[i] = static_cast<uint32_t>(val) & mask;
-                });
+                }, def.name);
         }
     }
 
@@ -381,7 +388,7 @@ inline void InitializePeripherals(CPU &cpu, PeripheralsState &p_state) {
                     [&dp, start = def.address_start](word_t addr,
                                                      word_t val) {
                         dp.write(addr - start, val);
-                    });
+                    }, def.name);
             }
         }
     }

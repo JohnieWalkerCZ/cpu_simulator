@@ -119,6 +119,8 @@ word_t Assembler::parse_operand(
 std::vector<uint8_t> Assembler::assemble(const std::string &source,
                                          word_t load_address) {
     std::unordered_map<std::string, word_t> labels;
+    source_lines_.clear();
+    line_number_ = 0;
     std::istringstream iss(source);
     std::string line;
 
@@ -135,6 +137,7 @@ std::vector<uint8_t> Assembler::assemble(const std::string &source,
         int total_bits = 0;
         int units = 0;
         word_t address = 0;
+        size_t line_number;
         DirectiveKind directive = DirectiveKind::None;
     };
 
@@ -148,6 +151,7 @@ std::vector<uint8_t> Assembler::assemble(const std::string &source,
 
     // Pass 1: Resolve labels/constants and calculate line sizes
     while (std::getline(iss, line)) {
+        ++line_number_;
         std::vector<std::string> tokens = tokenize(line);
         if (tokens.empty())
             continue;
@@ -187,7 +191,7 @@ std::vector<uint8_t> Assembler::assemble(const std::string &source,
                 DirectiveKind kind = is_word ? DirectiveKind::DefineWords
                                              : DirectiveKind::DefineBytes;
                 parsed_lines.push_back(
-                    {tokens, nullptr, 0, 0, current_addr, kind});
+                    {tokens, nullptr, 0, 0, current_addr, line_number_, kind});
                 current_addr += byte_count;
                 continue;
             }
@@ -200,7 +204,7 @@ std::vector<uint8_t> Assembler::assemble(const std::string &source,
                         line);
                 bool is_string = (directive == ".string");
                 parsed_lines.push_back(
-                    {tokens, nullptr, 0, 0, current_addr,
+                    {tokens, nullptr, 0, 0, current_addr, line_number_,
                      is_string ? DirectiveKind::DefineString
                               : DirectiveKind::DefineAscii});
                 current_addr += tokens[1].size() + (is_string ? 1 : 0);
@@ -249,7 +253,8 @@ std::vector<uint8_t> Assembler::assemble(const std::string &source,
 
         int units = (total_bits + config_.data_width - 1) / config_.data_width;
         parsed_lines.push_back(
-            {tokens, matched_inst, total_bits, units, current_addr});
+            {tokens, matched_inst, total_bits, units, current_addr, line_number_});
+        source_lines_[current_addr] = line_number_;
         int unit_bytes = (config_.data_width + 7) / 8;
         current_addr += units * unit_bytes;
     }
@@ -257,6 +262,7 @@ std::vector<uint8_t> Assembler::assemble(const std::string &source,
     // Pass 2: Generate machine code
     std::vector<uint8_t> output;
     for (const auto &pline : parsed_lines) {
+        line_number_ = pline.line_number;
         if (pline.directive != DirectiveKind::None) {
             if (pline.directive == DirectiveKind::DefineAscii ||
                 pline.directive == DirectiveKind::DefineString) {
@@ -356,5 +362,6 @@ std::vector<uint8_t> Assembler::assemble(const std::string &source,
         }
     }
 
+    line_number_ = 0;
     return output;
 }

@@ -160,22 +160,59 @@ int main(int argc, char **argv) {
     const bool is_preset = std::filesystem::equivalent(preset_path,
                                       find_preset(preset_filename.c_str()), preset_error);
     const std::string active_preset = is_preset ? preset_filename : "";
-    if (active_preset == "8bit.json" && cfg.name == "8-Bit")
+    bool open_editor = false;
+#ifdef __EMSCRIPTEN__
+    open_editor = WebPlatform::RunScript("new URLSearchParams(location.search).get('editor') || ''") == "1";
+#endif
+    if (!open_editor && active_preset == "8bit.json" && cfg.name == "8-Bit")
         AssembleAndLoad(cpu, gui, p_state, kAdditionSample, true);
 
-    Tour::Init(teaching ? "sim-simplified1" : "sim1",
+    Tour::Init(teaching ? "sim-simplified2" : "sim1",
                teaching ? Tour::SimplifiedSimulatorSteps() : Tour::SimulatorSteps(),
-               nullptr, [&](Tour::Action) {
+               nullptr, [&](Tour::Action action) {
         std::lock_guard<std::mutex> lock(gui.cpu_mutex);
-        if (AssembleAndLoad(cpu, gui, p_state, kAdditionSample, true) ||
-            AssembleAndLoad(cpu, gui, p_state, kAdditionSampleAB, true)) {
-            Tour::S().action_result.clear();
+        auto &tour = Tour::S();
+        gui.is_running = false;
+        auto error = [&](const std::string &message) {
+            tour.action_error = true;
+            tour.action_result = message;
+        };
+        if (action == Tour::Action::LoadSample) {
+            const bool empty = !gui.asm_source[0];
+            const std::string source = empty ? TeachingExample(cfg) : gui.asm_source;
+            if (source.empty() || source.size() >= sizeof(gui.asm_source)) {
+                error(T("Enter a command from the examples and prepare it."));
+                return;
+            }
+            const bool addition = gui.sample_loaded;
+            if (!AssembleAndLoad(cpu, gui, p_state, source.c_str(), empty))
+                return error(gui.asm_status);
+            gui.sample_loaded = addition;
+            tour.action_result = T("Ready. Continue to the next step.");
             return;
         }
-        Tour::S().action_result = Tour::Tr(
-            "Ukázku nelze přeložit pro tento procesor. Napište vlastní program podle tabulky instrukcí.",
-            "The sample cannot be assembled for this processor. Write your own program using the instruction table.");
-    }, false);
+        if (!gui.ready()) return error(T("Prepare the code in the editor first."));
+        if (action == Tour::Action::Rewind) {
+            if (!gui.history.step_back(cpu)) return error(T("Already at the first step."));
+            AfterTimeTravel(gui);
+        } else {
+            if (cpu.is_halted()) return error(T("Program finished. Restart to run it again."));
+            if (!gui.cpu_error_message.empty()) return error(Learning::FaultHint(gui.cpu_error_message));
+            if (cpu.get_executor().get_state() == ExecutionState::FETCH &&
+                !gui.source_lines.contains(cpu.get_registers().get_pc()))
+                return error(T("There is no source instruction here. Add a command or go back."));
+            try {
+                CaptureSnapshot(cpu, gui);
+                cpu.step();
+                gui.execution_focus = GUIState::ExecutionFocus::Instructions;
+            } catch (const std::exception &e) {
+                gui.cpu_error_message = e.what();
+                return error(Learning::FaultHint(gui.cpu_error_message));
+            }
+        }
+        auto *before = gui.history.previous();
+        tour.action_result = before ? Learning::Explain(cpu, *before) : T("Back at the start.");
+    }, teaching && !open_editor);
 
     // CPU execution runs on a background thread (RunCPUWorkerLoop) so that
     // high clock_speed settings can step as fast as requested without
@@ -244,7 +281,7 @@ int main(int argc, char **argv) {
                 const char *preset = DrawSimulationToolbar(cpu, gui, p_state, teaching,
                                                           navigation_message, active_preset);
                 if (teaching != was_teaching) {
-                    Tour::S().id = teaching ? "sim-simplified1" : "sim1";
+                    Tour::S().id = teaching ? "sim-simplified2" : "sim1";
                     Tour::S().steps = teaching ? Tour::SimplifiedSimulatorSteps()
                                                : Tour::SimulatorSteps();
                 }
@@ -292,7 +329,7 @@ int main(int argc, char **argv) {
                 }
                 UI_RegisterFile(cpu, gui, show_teaching);
                 if (!show_teaching) {
-                    UI_ALUMonitor(cpu);
+                    UI_ALUMonitor(cpu, gui);
                     UI_MemoryView(cpu, gui);
                     UI_StackFrameExplorer(cpu, gui);
                     UI_FlashROMView(cpu, gui);
@@ -307,8 +344,8 @@ int main(int argc, char **argv) {
                         ImGui::SetNextWindowDockID(registers->DockId, ImGuiCond_FirstUseEver);
                 }
                 UI_Peripherals(cpu, cfg, p_state, show_teaching);
-                UI_SystemSchematic(cpu, gui, show_teaching);
                 gui.execution_focus = GUIState::ExecutionFocus::None;
+                UI_SystemSchematic(cpu, gui, show_teaching);
             }
         }
         Tour::Draw(); // after the windows, outside the CPU lock (the action takes it)

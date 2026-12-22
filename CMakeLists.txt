@@ -416,6 +416,11 @@ add_test(NAME grade_multiply_example
 set_tests_properties(grade_multiply_example PROPERTIES PASS_REGULAR_EXPRESSION
     "alice: 6 / 6\n  bob: 4 / 6\n.*  carol: 0 / 6\n.*  dave: 0 / 6\n.*  erin: 0 / 6\n")
 
+add_executable(test_learning tests/test_learning.cpp)
+target_link_libraries(test_learning PRIVATE cpu_core imgui SDL2::SDL2)
+add_test(NAME test_learning COMMAND test_learning)
+set_tests_properties(test_learning PROPERTIES WORKING_DIRECTORY "${TEST_WORKING_DIR}")
+
 add_executable(test_history
     tests/test_history.cpp
 )

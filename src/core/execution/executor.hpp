@@ -49,9 +49,13 @@ class Executor {
     int get_total_cycles() const { return cycles_; }
     int get_current_uop_cycles() const { return current_uop_cycles_; }
     int get_current_uop_latency() const;
+    int pending_stalls() const { return stall_cycles_; }
     void trigger_interrupt(int interrupt_id);
     int get_current_execution_cycles() const {
         return current_execution_cycles_;
+    }
+    word_t instruction_address() const {
+        return state_ == ExecutionState::FETCH ? regs_.get_pc() : fetch_pc_;
     }
     int get_units_fetched() const { return units_fetched_; }
     const ExecutionStats &get_stats() const { return stats_; }
@@ -65,6 +69,21 @@ class Executor {
     void set_watchpoint_callback(WatchpointCallback callback) {
         watchpoint_callback_ = std::move(callback);
     }
+
+    struct DataAccess {
+        word_t address = 0;
+        word_t value = 0;
+        bool write = false;
+    };
+    struct DeviceAccess {
+        DataAccess transfer{};
+        std::string device_name;
+        uint16_t opcode = 0;
+        int cycle = 0; // zero until the first completed memory-mapped access
+    };
+    const DeviceAccess &last_device_access() const { return last_device_access_; }
+    bool branch_taken() const { return current_branch_taken_; }
+    DataAccess last_access() const { return last_access_; }
 
     struct ExecutorSnapshot {
         ExecutionState state;
@@ -93,6 +112,8 @@ class Executor {
         word_t last_alu_b;
         word_t last_alu_out;
         ExecutionStats stats;
+        DataAccess last_access;
+        DeviceAccess last_device_access;
     };
 
     ExecutorSnapshot take_snapshot() const {
@@ -121,7 +142,7 @@ class Executor {
                 last_alu_a_,
                 last_alu_b_,
                 last_alu_out_,
-                stats_};
+                stats_, last_access_, last_device_access_};
     }
 
     void restore_snapshot(const ExecutorSnapshot &snap) {
@@ -151,6 +172,8 @@ class Executor {
         last_alu_b_ = snap.last_alu_b;
         last_alu_out_ = snap.last_alu_out;
         stats_ = snap.stats;
+        last_access_ = snap.last_access;
+        last_device_access_ = snap.last_device_access;
     }
 
     word_t get_last_data_val() const { return last_data_val_; }
@@ -197,6 +220,8 @@ class Executor {
     word_t last_alu_b_ = 0;
     word_t last_alu_out_ = 0;
 
+    DataAccess last_access_;
+    DeviceAccess last_device_access_;
     ExecutionStats stats_;
     std::deque<ExecutionTraceEntry> trace_;
     WatchpointCallback watchpoint_callback_;

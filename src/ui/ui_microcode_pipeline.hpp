@@ -1,149 +1,103 @@
 #pragma once
+#include "learning.hpp"
 #include "ui_common.hpp"
-#include <string>
 
 inline void DrawMicrocodePipeline(CPU &cpu) {
-    auto &executor = cpu.get_executor();
-    const auto &current_inst = executor.get_current_inst();
-    auto state = executor.get_state();
-    auto &reg_file = cpu.get_registers();
-    auto &reg_defs = reg_file.get_defs();
-
+    const auto &ex = cpu.get_executor();
+    const auto &inst = ex.get_current_inst();
+    const auto &cfg = cpu.get_config();
+    const auto state = ex.get_state();
+    ImGui::TextWrapped("%s", T("One instruction consists of smaller steps called micro-operations. "
+                               "A clock cycle is one tick of the processor."));
+    ImGui::Separator();
     if (state == ExecutionState::FETCH) {
-        ImGui::TextDisabled("%s", T("State: FETCH NEXT..."));
-    } else if (state == ExecutionState::DECODE) {
-        ImGui::Text("%s", T("Status: Decoding Instruction..."));
-        ImGui::TextColored(ImVec4(0.4f, 0.7f, 1.0f, 1.0f), T("Raw Bits: 0x%s"),
-                           word_to_hex_string(current_inst.raw_bits, 128)
+        ImGui::TextWrapped("%s", Tf("Next: fetch a command at address {}.",
+                                    word_to_dec_string(ex.instruction_address()))
+                                     .c_str());
+        return;
+    }
+    if (state == ExecutionState::DECODE) {
+        ImGui::TextWrapped("%s",
+                           T("Next: decode these bits to identify the command and its inputs."));
+        ImGui::TextWrapped(T("Raw Bits: 0x%s"),
+                           word_to_hex_string(inst.raw_bits, std::min(128, ex.get_units_fetched() *
+                                                                               cfg.data_width))
                                .c_str());
-        ImGui::Separator();
-        ImGui::TextDisabled("%s", T("Identifying opcode and operands..."));
-    } else {
-        const Instruction *inst_def = nullptr;
-        for (const auto &ins : cpu.get_config().instructions) {
-            if (ins.opcode == current_inst.opcode) {
-                inst_def = &ins;
-                break;
-            }
+        return;
+    }
+    const auto *def = Learning::Definition(cfg, inst.opcode);
+    if (!def || !inst.is_valid)
+        return;
+    const auto done = ex.get_current_uop_index();
+    const auto count = def->microcode.size();
+    const auto fields = Learning::ResolveFields(cfg, inst);
+    ImGui::TextWrapped("%s   %s", inst.name.c_str(),
+                       Tf("{} steps completed out of {}", done, count).c_str());
+    if (cpu.is_halted()) {
+        ImGui::TextWrapped("%s", T("Program finished. Restart to run it again."));
+    } else if (state == ExecutionState::DONE) {
+        ImGui::TextWrapped("%s",
+                           T("The steps are complete. The processor will finish the instruction."));
+    } else if (ex.pending_stalls() > 0) {
+        ImGui::TextWrapped(
+            "%s", Tf("Waiting for the pipeline. Cycles left: {}.", ex.pending_stalls()).c_str());
+    } else if (const int left = Learning::RemainingExecutionCycles(*def, ex); left > 0) {
+        ImGui::TextWrapped("%s", Tf("Execution cycles left: {}", left).c_str());
+    } else if (done < count && def->latency_mode != LatencyMode::STRICT &&
+               ex.get_current_uop_latency() > 1) {
+        ImGui::TextWrapped("%s", Tf("This step takes {} cycles. Completed: {}.",
+                                    ex.get_current_uop_latency(), ex.get_current_uop_cycles())
+                                     .c_str());
+    }
+    for (size_t i = 0; i < count; ++i) {
+        const bool next = i == done && !cpu.is_halted() && state == ExecutionState::EXECUTE_UOPS;
+        const auto label = i < done ? T("Completed step")
+                           : next   ? T("Next step to execute")
+                                    : T("Later step");
+        if (next)
+            ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1, .82f, .35f, 1));
+        ImGui::TextWrapped("%zu. %s   %s", i + 1, label,
+                           Learning::Describe(cfg, def->microcode[i], fields).c_str());
+        if (next)
+            ImGui::PopStyleColor();
+    }
+    if (ImGui::TreeNode(T("Timing and microcode"))) {
+        ImGui::Text(T("Instruction: %s (0x%s)"), inst.name.c_str(),
+                    word_to_hex_string(inst.opcode, cfg.opcode_width).c_str());
+        ImGui::TextWrapped(T("Raw: 0x%s"),
+                           word_to_hex_string(inst.raw_bits, std::min(128, ex.get_units_fetched() *
+                                                                               cfg.data_width))
+                               .c_str());
+        switch (def->latency_mode) {
+        case LatencyMode::STRICT:
+            ImGui::TextWrapped("STRICT   %s",
+                               T("Several steps can run in one cycle to meet the fixed duration."));
+            break;
+        case LatencyMode::ADDITIVE:
+            ImGui::TextWrapped("ADDITIVE   %s",
+                               T("The processor waits extra cycles after the last step."));
+            break;
+        case LatencyMode::BOTTLENECK:
+            ImGui::TextWrapped(
+                "BOTTLENECK   %s",
+                T("The instruction must take at least the configured number of cycles."));
+            break;
+        default:
+            ImGui::TextWrapped("DYNAMIC   %s",
+                               T("Each step takes as many cycles as its operation requires."));
         }
-
-        if (inst_def) {
-            ImGui::Text(T("Instruction: %s (0x%s)"), inst_def->name.c_str(),
-                        word_to_hex_string(current_inst.opcode,
-                                           cpu.get_config().opcode_width).c_str());
-            ImGui::TextDisabled(
-                T("Raw: 0x%s"),
-                word_to_hex_string(current_inst.raw_bits,
-                                   current_inst.length_bytes * 8)
-                    .c_str());
-            ImGui::Separator();
-
-            std::string mode_str = T("DYNAMIC (MICRO-OP)");
-            ImVec4 mode_color = ImVec4(0.4f, 1.0f, 0.4f, 1.0f);
-
-            if (inst_def->latency_mode == LatencyMode::STRICT) {
-                mode_str = T("STRICT (FIXED)");
-                mode_color = ImVec4(1.0f, 0.4f, 0.4f, 1.0f);
-            } else if (inst_def->latency_mode == LatencyMode::BOTTLENECK) {
-                mode_str = T("BOTTLENECK (MAX)");
-                mode_color = ImVec4(1.0f, 0.8f, 0.2f, 1.0f);
-            } else if (inst_def->latency_mode == LatencyMode::ADDITIVE) {
-                mode_str = T("ADDITIVE (OVERHEAD)");
-                mode_color = ImVec4(0.4f, 0.7f, 1.0f, 1.0f);
+        ImGui::Text("%s %d", T("Execution Phase: "), ex.get_current_execution_cycles());
+        for (size_t i = 0; i < count; ++i) {
+            const auto &op = def->microcode[i];
+            std::string raw = op.action;
+            for (const auto &[key, val] : op.args) {
+                raw += "  " + key + "=" + val;
+                if (fields.contains(val))
+                    raw += " (" + fields.at(val) + ")";
             }
-
-            ImGui::Text("%s", T("Latency Mode: "));
-            ImGui::SameLine();
-            ImGui::TextColored(mode_color, "%s", mode_str.c_str());
-
-            if (inst_def->execution_latency > 0) {
-                int curr_cyc = executor.get_current_execution_cycles();
-                int tgt_cyc = inst_def->execution_latency;
-
-                if (inst_def->latency_mode == LatencyMode::ADDITIVE) {
-                    ImGui::Text("%s", T("Execution Stall Progress: "));
-                    ImGui::SameLine();
-                    ImGui::TextColored(ImVec4(0.8f, 0.8f, 0.8f, 1.0f),
-                                       T("%d Added Cycle(s) Pending"), tgt_cyc);
-                } else {
-                    float progress = (tgt_cyc > 0)
-                                         ? (static_cast<float>(curr_cyc) /
-                                            static_cast<float>(tgt_cyc))
-                                         : 1.0f;
-                    if (progress > 1.0f)
-                        progress = 1.0f;
-
-                    const std::string progress_label =
-                        Tf("{} / {} Cycles", curr_cyc, tgt_cyc);
-
-                    ImGui::Text("%s", T("Execution Phase: "));
-                    ImGui::SameLine();
-                    ImGui::ProgressBar(progress, ImVec2(-1.0f, 0.0f),
-                                       progress_label.c_str());
-                }
-            } else {
-                ImGui::TextDisabled("%s", T("Execution Target: Dynamic duration"));
-            }
-            ImGui::Separator();
-
-            for (size_t i = 0; i < inst_def->microcode.size(); ++i) {
-                bool is_current = (i == executor.get_current_uop_index() &&
-                                   (state == ExecutionState::EXECUTE_UOPS ||
-                                    state == ExecutionState::DONE));
-
-                if (is_current)
-                    ImGui::PushStyleColor(ImGuiCol_Text,
-                                          ImVec4(1.0f, 1.0f, 0.0f, 1.0f));
-
-                ImGui::BulletText("[%s]",
-                                  inst_def->microcode[i].action.c_str());
-
-                for (auto const &[key, val] : inst_def->microcode[i].args) {
-                    ImGui::SameLine();
-
-                    std::string resolved_val = val;
-
-                    if (val[0] == '@') {
-                        std::string token = val.substr(1);
-                        if (current_inst.regs.count(token)) {
-                            int reg_idx = current_inst.regs.at(token);
-                            resolved_val = (reg_idx < reg_defs.size())
-                                               ? reg_defs[reg_idx].name
-                                               : "ERR";
-                        } else if (current_inst.imms.count(token)) {
-                            resolved_val =
-                                word_to_dec_string(current_inst.imms.at(token));
-                        }
-                    } else if (val[0] == '$') {
-                        resolved_val = val.substr(1);
-                    } else if (val[0] == '#') {
-                        resolved_val = val.substr(1);
-                    }
-
-                    ImGui::TextDisabled("%s:", key.c_str());
-                    ImGui::SameLine(0, 2);
-                    ImGui::Text("%s", resolved_val.c_str());
-                }
-
-                if (is_current) {
-                    ImGui::SameLine();
-
-                    int latency = executor.get_current_uop_latency();
-                    if (latency > 1) {
-                        ImGui::TextColored(
-                            ImVec4(1.0f, 0.5f, 0.0f, 1.0f), T("(Cycle %d/%d)"),
-                            executor.get_current_uop_cycles() + 1, latency);
-                        ImGui::SameLine();
-                    }
-
-                    ImGui::Text(" <--");
-                    ImGui::PopStyleColor();
-                }
-            }
-        } else {
-            ImGui::TextColored(ImVec4(1, 0, 0, 1), T("Unknown Opcode: 0x%02X"),
-                               current_inst.opcode);
+            ImGui::TextWrapped("%zu. %s", i + 1, raw.c_str());
         }
+        ImGui::TreePop();
     }
 }
 

@@ -10,6 +10,7 @@
 #include <cmath>
 #include <iostream>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <thread>
 #include <unordered_map>
@@ -97,7 +98,13 @@ struct GUIState {
     std::atomic<bool> stop_worker{false};
     std::mutex cpu_mutex;
 
-    bool show_full_memory = false;
+    bool large_memory_page = false;
+    word_t flash_start = 0;
+    word_t inspected_byte = 0;
+    word_t memory_start = 0;
+    char memory_target[48] = "0";
+    bool invalid_target = false;
+    const char *pending_preset = nullptr; // points into the static preset table
     bool show_register_bits = false;
     bool show_subreg_hierarchy = true;
 
@@ -116,7 +123,22 @@ struct GUIState {
     bool watchpoint_on_write = true;
     std::string watchpoint_status;
 
-    char asm_source[8 * 1000] = "HLT";
+    char asm_source[8 * 1000] = "";
+    size_t asm_error_line = 0;
+    size_t highlighted_line = 0;
+    std::string loaded_source;
+    std::unordered_map<word_t, size_t, WordHash> source_lines;
+    bool source_changed() const { return loaded_source != asm_source; }
+    bool ready() const { return !loaded_source.empty() && !source_changed() && !asm_error; }
+    void source_edited() {
+        is_running = false;
+        sample_loaded = false;
+        asm_error_line = 0;
+        asm_detail.clear();
+        asm_status.clear();
+        asm_error = false;
+    }
+    std::string asm_detail;
     std::string asm_status = "";
     bool asm_error = false;
     bool sample_loaded = false;
@@ -156,6 +178,31 @@ inline int MapRegToRow(int reg_idx, const RegisterFile &regs) {
     return reg_idx;
 }
 
+// Inspect backing bytes without executing a read, filling the cache or
+// invoking an MMIO callback. As in the executor, translate each byte separately.
+inline std::optional<word_t> InspectAddress(const Config &cfg, word_t address) {
+    if (!cfg.mmu_enabled) return address;
+    const auto mask = mask_for_width(cfg.page_bits);
+    for (const auto &mapping : cfg.page_mappings)
+        if ((address & ~mask) == (mapping.virtual_start & ~mask))
+            return (mapping.physical_start & ~mask) | (address & mask);
+    return std::nullopt;
+}
+
+inline std::optional<word_t> InspectInstructionUnit(const Config &cfg, const Memory &mem,
+                                                   word_t address) {
+    const int bytes = (cfg.data_width + 7) / 8;
+    word_t value = 0;
+    for (int i = 0; i < bytes; ++i) {
+        if (address + i < address) return std::nullopt;
+        const auto physical = InspectAddress(cfg, address + i);
+        if (!physical || *physical >= mem.size()) return std::nullopt;
+        const word_t byte = mem.is_harvard() ? mem.peek_instruction(*physical) : mem.peek(*physical);
+        value |= byte << (8 * (cfg.endianness == "big" ? bytes - 1 - i : i));
+    }
+    return value & mask_for_width(cfg.data_width);
+}
+
 inline void UpdateHighlights(CPU &cpu, BusHighlighter &h, float delta_time) {
     h.decay(delta_time);
 
@@ -166,49 +213,30 @@ inline void UpdateHighlights(CPU &cpu, BusHighlighter &h, float delta_time) {
 
     if (exec.get_state() == ExecutionState::EXECUTE_UOPS ||
         exec.get_state() == ExecutionState::FETCH) {
-        int data_display_width = config.data_width;
-
-        if (exec.get_state() == ExecutionState::FETCH ||
-            exec.get_state() == ExecutionState::DECODE) {
-            // Retrieve current units fetched or execute lookahead peek-fetch to
-            // show upcoming instruction word
-            word_t current_pc = regs.get_pc();
-            int unit_bits = config.data_width;
-            int unit_bytes = (config.data_width + 7) / 8;
-
-            if (current_pc < mem.size()) {
-                word_t peek_first_unit = mem.read(current_pc, true);
-                peek_first_unit &= mask_for_width(unit_bits);
-
-                Decoder peek_decoder(config);
-                uint16_t peek_opcode = peek_decoder.peek_opcode(peek_first_unit);
-                int peek_total_bits = peek_decoder.get_total_bits(peek_opcode);
-                int peek_units = (peek_total_bits + unit_bits - 1) / unit_bits;
-
-                word_t peek_raw = peek_first_unit;
-                for (int i = 1; i < peek_units &&
-                                (current_pc + i * unit_bytes) < mem.size();
-                     ++i) {
-                    word_t next_u =
-                        mem.read(current_pc + static_cast<word_t>(i * unit_bytes),
-                                true);
-                    next_u &= mask_for_width(unit_bits);
-                    peek_raw = (peek_raw << unit_bits) | next_u;
+        const bool fetch = exec.get_state() == ExecutionState::FETCH;
+        if (fetch) {
+            const word_t pc = regs.get_pc();
+            auto raw = InspectInstructionUnit(config, mem, pc);
+            int bits = config.data_width;
+            if (raw) {
+                Decoder decoder(config);
+                const int total = decoder.get_total_bits(decoder.peek_opcode(*raw));
+                const int bytes = (config.data_width + 7) / 8;
+                for (int i = 1; bits < total; ++i) {
+                    const auto next = InspectInstructionUnit(config, mem, pc + i * bytes);
+                    if (!next || bits + config.data_width > 128) {
+                        raw.reset();
+                        break;
+                    }
+                    *raw = (*raw << config.data_width) | *next;
+                    bits += config.data_width;
                 }
-
-                data_display_width = peek_units * config.data_width;
-                h.data_val = FormatHexValue(peek_raw, data_display_width);
-            } else {
-                h.data_val =
-                    FormatHexValue(exec.get_last_data_val(), config.data_width);
             }
+            h.data_val = raw ? FormatHexValue(*raw, bits) : "?";
         } else {
-            h.data_val =
-                FormatHexValue(exec.get_last_data_val(), config.data_width);
+            h.data_val = FormatHexValue(exec.get_last_data_val(), config.data_width);
         }
-
-        h.address_val =
-            FormatHexValue(exec.get_last_addr_val(), config.addr_width);
+        h.address_val = FormatHexValue(fetch ? regs.get_pc() : exec.get_last_addr_val(), config.addr_width);
         h.alu_a_val = FormatHexValue(exec.get_last_alu_a(), config.data_width);
         h.alu_b_val = FormatHexValue(exec.get_last_alu_b(), config.data_width);
         h.alu_out_val =
@@ -350,18 +378,10 @@ inline void UpdateHighlights(CPU &cpu, BusHighlighter &h, float delta_time) {
                                            ? DataBusRoute::MEM_TO_REG
                                            : DataBusRoute::REG_TO_MEM;
                     word_t addr = exec.get_last_addr_val();
-                    bool is_peripheral = false;
-                    h.active_peripheral_name.clear();
-                    for (const auto &p : config.peripherals) {
-                        if (addr >= p.address_start && addr <= p.address_end) {
-                            h.mmio_path = 1.0f;
-                            is_peripheral = true;
-                            h.active_peripheral_name = p.name;
-                            break;
-                        }
-                    }
-
-                    if (is_peripheral) {
+                    const auto *device = mem.device_at(addr);
+                    h.active_peripheral_name = device ? device->device_name : "";
+                    if (device) {
+                        h.mmio_path = 1.0f;
                         h.ctrl_periph_bus =
                             1.0f; // Target Peripheral Control Select
                     } else {
@@ -412,6 +432,7 @@ inline void UpdateHighlights(CPU &cpu, BusHighlighter &h, float delta_time) {
 
                         if (bit_pos != -1) {
                             int flags_idx = regs.find_by_role("status_flags");
+                            if (flags_idx < 0) flags_idx = regs.find_by_role("flags");
                             word_t f_register =
                                 (flags_idx != -1) ? regs.read(flags_idx) : 0;
                             bool is_set = (f_register >> bit_pos) & 1;

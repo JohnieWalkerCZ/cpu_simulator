@@ -11,41 +11,34 @@ namespace Tour {
 inline std::vector<Step> SimplifiedSimulatorSteps() {
     return {
         {"TeachingAssembler", nullptr,
-         {"Program a instrukce", "Program and instructions"},
-         {"Vlevo je zdrojový kód. Vpravo jsou instrukce a operandy vybraného procesoru. "
-          "Po úpravě kódu použijte „Přeložit a načíst program“. Ukázku součtu můžete načíst i tady.",
-          "The source editor is on the left. The table on the right lists the selected CPU's "
-          "instructions and operands. After editing, use Assemble & Load Program. You can also load the addition sample here."},
+         {"1. Připravte program", "1. Prepare a program"},
+         {"Program je seznam příkazů. Každý příkaz se nazývá instrukce. Tlačítko níže načte kód z editoru a vrátí procesor na začátek. Pokud je editor prázdný, zkusí vytvořit ukázku pro váš procesor.",
+          "A program is a list of commands called instructions. The button loads your code and restarts the processor. If the editor is empty, it tries to build an example for your processor."},
          Action::LoadSample},
-        {"#simplified-controls", nullptr,
-         {"Ovládání běhu", "Execution controls"},
-         {"„Spustit“ provede program souvisle a „Krok instrukce“ provede jednu instrukci. "
-          "„Krok mikrooperace“ posune procesor o jeden cyklus a otevře záložku Mikrooperace. "
-          "„Obnovit“ vrátí procesor na začátek programu.",
-          "Run executes continuously and Step instruction executes one instruction. "
-          "Step micro-op advances one cycle and opens the Micro-op Pipeline tab. "
-          "Reset returns the CPU to the start of the program."},
-         Action::None},
         {"TeachingProgramExecution", nullptr,
-         {"Která instrukce je na řadě?", "Which instruction is next?"},
-         {"Tady vidíte instrukce načtené v paměti. Zelená šipka ukazuje, které instrukci "
-          "odpovídá čítač programu. Při krokování sledujte, kam se šipka posune.",
-          "This list shows the instructions loaded in memory. The green arrow marks the "
-          "instruction at the program counter. Watch where the arrow moves as you step."},
-         Action::None},
+         {"2. Proveďte první příkaz", "2. Run the first command"},
+         {"Zvolte Další instrukce. Sledujte, co procesor provedl a kam se posunula šipka. V ukázce 5 + 3 první příkaz uloží 5 do R0.",
+          "Choose Next instruction. Watch what changed and where the arrow moved. In the 5 + 3 example, the first command puts 5 in R0."},
+         Action::StepInstruction},
         {"TeachingRegisters", nullptr,
-         {"Výsledek v registrech", "Results in the registers"},
-         {"Registry ukazují hodnoty šestnáctkově i desítkově. Po instrukci ADD "
-          "najdete v cílovém registru ukázky výsledek 8.",
-          "The register table shows hexadecimal and decimal values. After ADD, "
-          "the destination register in the sample contains 8."},
-         Action::None},
-        {"TeachingSchematic", nullptr,
-         {"Schéma systému", "System schematic"},
-         {"Barevné sběrnice ukazují pohyb dat, adres a instrukcí. Pro paměť, zásobník "
-          "a mikrooperace přepněte po prohlídce na „Pokročilé“.",
-          "The coloured buses show the movement of data, addresses and instructions. "
-          "After the tour, switch to Advanced to inspect memory, the stack and micro-operations."},
+         {"3. Sledujte hodnoty", "3. Watch the values"},
+         {"Registr je malé úložiště v procesoru. Proveďte další příkaz a porovnejte původní a novou hodnotu. V ukázce součtu se do R1 uloží 3.",
+          "A register stores a value inside the processor. Run another command and compare the old and new values. In the addition example, R1 becomes 3."},
+         Action::StepInstruction},
+        {"TeachingProgramExecution", nullptr,
+         {"4. Odhadněte výsledek", "4. Predict the result"},
+         {"Podívejte se na další příkaz. Co se změní? Proveďte ho a ověřte svůj odhad v panelu Co se právě stalo? V ukázce součtu získáte v R0 hodnotu 8.",
+          "Look at the next command. What will change? Run it and check What just happened? In the addition example, R0 becomes 8."},
+         Action::StepInstruction},
+        {"#simplified-controls", nullptr,
+         {"5. Vraťte se o krok", "5. Go back one step"},
+         {"Vraťte poslední krok a porovnejte hodnoty. Potom můžete příkaz zopakovat. Další mikrooperace ukáže jeden cyklus uvnitř instrukce.",
+          "Undo the last step and compare the values. You can repeat the command. Next micro-op shows one clock cycle inside an instruction."},
+         Action::Rewind},
+        {"TeachingAssembler", nullptr,
+         {"6. Zkuste vlastní změnu", "6. Try a change"},
+         {"Po dokončení průvodce změňte v ukázce 5 na 7 nebo upravte svůj program. Zvolte Připravit program a pak Spustit program. Zkontrolujte výsledek.",
+          "After the guide, change 5 to 7 in the example or edit your own code. Choose Prepare program, then Run program. Check the result."},
          Action::None},
     };
 }
@@ -66,30 +59,14 @@ inline std::vector<Step> SimulatorSteps() {
          Action::None},
         {"Live Assembler", nullptr,
          {"1. Napište program", "1. Write a program"},
-         {"Sem patří program v assembleru. „Přeložit a načíst program“ ho přeloží na strojový kód "
-          "a nahraje do paměti. Které instrukce existují, určuje konfigurace procesoru, ne "
-          "simulátor.\n\n"
-          "Tlačítko níže vloží krátký program a rovnou ho nahraje, ať máte co sledovat.",
-          "Your assembly program goes here. \"Assemble & Load Program\" translates it to machine "
-          "code and loads it into memory. Which instructions exist is defined by the processor "
-          "configuration, not by the simulator.\n\n"
-          "The button below inserts a short program and loads it, so you have something to watch."},
+         {"Připravit program přeloží kód z editoru a načte ho do paměti. V prázdném editoru tlačítko níže zkusí vytvořit ukázku pro váš procesor.",
+          "Prepare program translates the editor contents and loads them into memory. With an empty editor the button below tries to create an example for your processor."},
          Action::LoadSample},
         {"Control Tower", nullptr,
          {"2. Ovládání běhu", "2. Controlling execution"},
-         {"SPUSTIT spustí program, POZASTAVIT ho zastaví. KROK INSTR. provede jednu instrukci, KROK "
-          "MIKROOP. jednu mikrooperaci. KROK ZPĚT vrací čas o krok zpět, posuvník Časová osa skočí "
-          "na libovolný okamžik, OBNOVIT začne od začátku.\n\n"
-          "Zkuste teď několikrát kliknout na KROK MIKROOP. a sledujte ostatní okna. Pod tím je volba "
-          "režimu (po instrukcích / po mikrooperacích), rychlost a statistiky (počet cyklů, CPI, "
-          "čtení a zápisy do paměti).",
-          "RUN starts the program, PAUSE stops it. STEP INST executes one instruction, STEP UOP "
-          "one micro-operation. STEP BACK moves time one step back, the Timeline slider jumps to "
-          "any moment, RESET starts over.\n\n"
-          "Try clicking STEP UOP a few times now and watch the other windows. Below are the "
-          "execution mode (per instruction / per micro-op), the speed and statistics (cycles, "
-          "CPI, memory reads and writes)."},
-         Action::None},
+         {"Další instrukce provede příkaz. Další mikrooperace posune procesor o jeden cyklus. Zkuste jeden krok a vraťte se pomocí Krok zpět nebo časové osy.",
+          "Next instruction runs a command. Next micro-op advances one clock cycle. Try one step and go back using Step back or the timeline."},
+         Action::StepInstruction},
         {"System Schematic", nullptr,
          {"3. Schéma procesoru", "3. Processor schematic"},
          {"Blokové schéma celého systému: řadič, registry, ALU, paměť a periferie. Barevné "
@@ -123,18 +100,13 @@ inline std::vector<Step> SimulatorSteps() {
          Action::None},
         {"ALU Monitor", nullptr,
          {"6. ALU a příznaky", "6. ALU and flags"},
-         {"Stavové příznaky z registru FLAGS (třeba Z = nula, C = přenos, O = přetečení, "
-          "N = záporné). Po aritmetické instrukci se rozsvítí podle výsledku.",
-          "Status flags from the FLAGS register (for example Z = zero, C = carry, O = overflow, "
-          "N = negative). They light up according to the result of an arithmetic instruction."},
+         {"Příznaky popisují výsledky výpočtů. Rozbalte pravidla příznaku a podívejte se, které operace jej mohou změnit.",
+          "Flags describe calculation results. Expand a flag's rules to see which operations can change it."},
          Action::None},
         {"Memory Explorer", nullptr,
          {"7. Paměť", "7. Memory"},
-         {"Obsah paměti po bajtech; zeleně je bajt, na který ukazuje PC. Pole „Adresa sledování“ "
-          "s volbou Čtení/Zápis zastaví běh, jakmile program na danou adresu čte nebo zapisuje.",
-          "Memory contents byte by byte; the byte the PC points to is green. The "
-          "\"Watchpoint address\" field with the Read/Write options stops execution as soon as "
-          "the program reads or writes that address."},
+         {"Kliknutím na bajt zjistíte jeho adresu a hodnotu. V části Sledování adres můžete zastavit program při čtení nebo zápisu.",
+          "Click a byte to see its address and value. Use Watchpoints to stop on a read or write."},
          Action::None},
         {"I/O Peripherals", nullptr,
          {"8. Periferie", "8. Peripherals"},
@@ -147,10 +119,8 @@ inline std::vector<Step> SimulatorSteps() {
          Action::None},
         {"Stack Frame Explorer", nullptr,
          {"9. Zásobník", "9. Stack"},
-         {"Obsah zásobníku od ukazatele SP a hloubka volání funkcí. Hodí se při ladění volání "
-          "podprogramů.",
-          "Stack contents from the SP pointer and the call depth. Handy when debugging "
-          "subroutine calls."},
+         {"Pokud má procesor ukazatel zásobníku, sledujte jeho změny. Hloubka je odhad z pohybu ukazatele směrem k nižším adresám.",
+          "If your processor has a stack pointer, watch it change. The depth estimate assumes a stack that grows toward lower addresses."},
          Action::None},
         {nullptr, nullptr,
          {"Hotovo", "That's it"},

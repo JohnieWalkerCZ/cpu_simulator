@@ -1,5 +1,7 @@
 #pragma once
 #include "ui_common.hpp"
+#include "value_guide.hpp"
+#include <algorithm>
 #include <iostream>
 #include <string>
 #include <vector>
@@ -10,26 +12,50 @@ inline void UI_RegisterFile(CPU &cpu, GUIState &gui, bool teaching = false) {
     auto &regs = cpu.get_registers();
     const auto &reg_defs = regs.get_defs();
 
+    auto explain = [](const RegisterDef &def, word_t value) {
+        if (ImGui::IsItemClicked()) ImGui::OpenPopup("##register-value");
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", T("Click to compare number formats."));
+        if (ValueGuide::BeginInspector("##register-value")) {
+            ImGui::TextUnformatted(def.name.c_str());
+            if (*ValueGuide::Role(def.role)) ImGui::TextWrapped("%s", ValueGuide::Role(def.role));
+            ValueGuide::Draw(value, def.width);
+            ImGui::EndPopup();
+        }
+    };
+    const auto *before = gui.history.previous();
+    auto change = [&](const RegisterDef &def, word_t value) {
+        if (!before) return std::string();
+        auto old = RegisterFile::read_from(def, before->registers);
+        if (old == value) return std::string();
+        ImGui::TableSetBgColor(ImGuiTableBgTarget_RowBg1, IM_COL32(255, 184, 45, 54));
+        return word_to_dec_string(old) + " -> ";
+    };
     if (teaching) {
+        ImGui::TextWrapped("%s", T("A register stores a value. Click a row to compare number formats."));
         if (ImGui::BeginTable("BasicRegisters", 3, ImGuiTableFlags_Borders |
                               ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchSame)) {
             ImGui::TableSetupColumn(T("Register"));
-            ImGui::TableSetupColumn(T("Hex"));
             ImGui::TableSetupColumn(T("Decimal"));
+            ImGui::TableSetupColumn(T("Hex"));
             ImGui::TableHeadersRow();
 
+            const bool hasGeneral = std::any_of(reg_defs.begin(), reg_defs.end(), [](const auto &def) {
+                return def.parent_index == -1 && !def.is_alias && def.role.empty();
+            });
             for (const auto &def : reg_defs) {
-                if (def.parent_index != -1 || def.is_alias || !def.role.empty())
+                if (def.parent_index != -1 || def.is_alias || (hasGeneral && !def.role.empty()))
                     continue;
                 const word_t value = regs.read(def.name);
                 ImGui::TableNextRow();
                 ImGui::TableNextColumn();
-                ImGui::TextUnformatted(def.name.c_str());
+                ImGui::PushID(def.name.c_str());
+                ImGui::Selectable(def.name.c_str(), false, ImGuiSelectableFlags_SpanAllColumns);
+                explain(def, value);
+                ImGui::PopID();
                 ImGui::TableNextColumn();
-                ImGui::TextColored(ImVec4(0.4f, 1.0f, 0.4f, 1.0f), "%s",
-                                   FormatHexValue(value, def.width).c_str());
+                ImGui::TextWrapped("%s", (change(def, value) + word_to_dec_string(value)).c_str());
                 ImGui::TableNextColumn();
-                ImGui::TextUnformatted(word_to_dec_string(value).c_str());
+                ImGui::TextWrapped("%s", FormatHexValue(value, def.width).c_str());
             }
             ImGui::EndTable();
         }
@@ -43,6 +69,9 @@ inline void UI_RegisterFile(CPU &cpu, GUIState &gui, bool teaching = false) {
     ImGui::Checkbox(T("Show Nesting Hierarchy"), &gui.show_subreg_hierarchy);
     ImGui::Separator();
 
+    ImGui::TextWrapped("%s", T("Click a register name to inspect its value."));
+    if (gui.show_register_bits)
+        ImGui::TextWrapped("%s", T("Click a bit to switch between 0 and 1. This changes the register immediately."));
     std::vector<int> reg_depths(reg_defs.size(), 0);
     for (size_t i = 0; i < reg_defs.size(); ++i) {
         int parent = reg_defs[i].parent_index;
@@ -92,7 +121,11 @@ inline void UI_RegisterFile(CPU &cpu, GUIState &gui, bool teaching = false) {
                 padded_name += "|- ";
             padded_name += def.name;
 
+            ImGui::PushID(static_cast<int>(i));
             ImGui::Text("%s", padded_name.c_str());
+            explain(def, val);
+            ImGui::PopID();
+            const auto delta = change(def, val);
 
             ImGui::TableSetColumnIndex(1);
             ImGui::TextColored(ImVec4(0.4f, 1.0f, 0.4f, 1.0f), "%s",
@@ -178,7 +211,7 @@ inline void UI_RegisterFile(CPU &cpu, GUIState &gui, bool teaching = false) {
             }
 
             ImGui::TableSetColumnIndex(gui.show_register_bits ? 3 : 2);
-            ImGui::Text("%s", word_to_dec_string(val).c_str());
+            ImGui::TextWrapped("%s", (delta + word_to_dec_string(val)).c_str());
 
             ImGui::TableSetColumnIndex(gui.show_register_bits ? 4 : 3);
             if (!def.role.empty()) {

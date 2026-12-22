@@ -99,8 +99,13 @@ int main(int argc, char **argv) {
     bool home = false;
     std::string navigation_message;
 #endif
+    bool guided_design = false;
+#ifdef __EMSCRIPTEN__
+    guided_design = WebPlatform::RunScript("new URLSearchParams(location.search).get('guide') || ''") == "1";
+#endif
     Tour::Init("cfg1", Tour::ConfiguratorSteps(),
-               [&state](const char *tab) { state.goto_tab = tab; });
+               [&state](const char *tab) { state.goto_tab = tab; }, nullptr, !guided_design);
+    if (guided_design) state.guide_step = 0;
 
     std::function<void()> frame = [&]() {
 #ifdef __EMSCRIPTEN__
@@ -154,6 +159,13 @@ int main(int argc, char **argv) {
             if (BeginWorkspaceToolbar("##ConfiguratorToolbar")) {
                 const bool launch = ImGui::Button(T("Run simulator with configuration"));
                 Tour::Anchor("#launch");
+                ImGui::SameLine();
+                ImGui::BeginDisabled(Tour::S().active || state.guide_step >= 0);
+                if (ImGui::Button(T("Build a processor step by step"))) {
+                    state.guide_step = 0;
+                    state.goto_tab = "System";
+                }
+                ImGui::EndDisabled();
                 if (launch)
                     ConfiguratorDetail::LaunchConfiguredSimulator(state);
 #ifndef __EMSCRIPTEN__

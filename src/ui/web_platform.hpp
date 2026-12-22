@@ -174,7 +174,7 @@ inline void Download(const std::string &path) {
             const path = UTF8ToString($0);
             const data = FS.readFile(path);
             const link = document.createElement('a');
-            link.href = URL.createObjectURL(new Blob([data], {type : 'application/json'}));
+            link.href = URL.createObjectURL(new Blob([data], {type : path.endsWith('.asm') ? 'text/plain' : 'application/json'}));
             link.download = path.split('/').pop();
             document.body.appendChild(link);
             link.click();
