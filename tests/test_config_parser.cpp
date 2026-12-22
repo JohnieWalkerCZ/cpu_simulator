@@ -1,6 +1,7 @@
 #include "core/config.hpp"
 #include <cassert>
 #include <iostream>
+#include <filesystem>
 #include <string>
 #include <nlohmann/json.hpp>
 
@@ -58,6 +59,56 @@ int main() {
             assert(flat_cfg.memory_segments[0].end == 255);
             assert(flat_cfg.memory_segments[0].r && flat_cfg.memory_segments[0].w &&
                    flat_cfg.memory_segments[0].x);
+        }
+
+        // A missing required object must throw (even in assertion-enabled
+        // builds). Object iteration is not a substitute for an array.
+        auto rejects = [](const nlohmann::json &candidate, const std::string &key) {
+            try { (void)Config::from_json(candidate); }
+            catch (const std::exception &e) {
+                return std::string(e.what()).find(key) != std::string::npos;
+            }
+            return false;
+        };
+        assert(rejects({{"name", "example"}}, "data_bus"));
+        for (const auto *key : {"data_bus", "address_bus", "memory"}) {
+            auto incomplete = j;
+            incomplete.erase(key);
+            assert(rejects(incomplete, key));
+        }
+        using Pointer = nlohmann::json::json_pointer;
+        for (const auto *pointer : {"/alu/flags", "/alu/operations", "/memory/segments",
+                "/registers/general_purpose", "/registers/special",
+                "/registers/general_purpose/0/sub_registers", "/features/interrupt_vectors",
+                "/features/page_table", "/peripherals", "/instruction_set/instructions"}) {
+            auto malformed = j;
+            const Pointer location(pointer);
+            malformed[location] = nlohmann::json::object();
+            assert(rejects(malformed, location.back()));
+        }
+        auto rich = j;
+        rich["instruction_set"]["instructions"] = {{{"name", "HALT"}, {"opcode", 0}}};
+        rich["alu"]["operations"] = {{{"name", "op"}, {"expression", "a"}}};
+        rich["peripherals"] = {{{"name", "device"}, {"type", "declarative"}, {"address", 12},
+                               {"registers", {{{"name", "reg"}, {"offset", 0}}}}}};
+        for (const auto *pointer : {"/instruction_set/instructions/0/encoding",
+                "/instruction_set/instructions/0/microcode", "/peripherals/0/registers",
+                "/peripherals/0/tick_behavior", "/peripherals/0/registers/0/on_write"}) {
+            auto malformed = rich;
+            const Pointer location(pointer);
+            malformed[location] = nlohmann::json::object();
+            assert(rejects(malformed, location.back()));
+        }
+        for (const auto *pointer : {"/alu/operations/0/flag_rules", "/peripherals/0/parameters",
+                                    "/peripherals/0/internal_state"}) {
+            auto malformed = rich;
+            const Pointer location(pointer);
+            malformed[location] = nlohmann::json::array();
+            assert(rejects(malformed, location.back()));
+        }
+        for (const auto &entry : std::filesystem::directory_iterator("../configs")) {
+            if (entry.path().extension() == ".json")
+                assert(Config::from_file(entry.path().string()).validate());
         }
 
         // Verify registers flattening

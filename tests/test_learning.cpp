@@ -14,6 +14,19 @@
     } while (false)
 
 int main() {
+    GUIState session;
+    CHECK(!session.has_unsaved_session());
+    session.asm_source[0] = 'X';
+    CHECK(session.has_unsaved_session());
+    session.sample_loaded = true;
+    CHECK(!session.has_unsaved_session());
+    Config sample_config = Config::from_file("../configs/mini8.json");
+    CPU sample_cpu(sample_config);
+    session.history.record(sample_cpu);
+    CHECK(session.has_unsaved_session());
+    session.history.clear();
+    CHECK(!session.has_unsaved_session());
+
     using ConfigGuide::FreeRange;
     using nlohmann::json;
     const json tiny = {{"size", "0x10"}};

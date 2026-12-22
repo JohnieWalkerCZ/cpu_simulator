@@ -129,6 +129,9 @@ struct GUIState {
     std::string loaded_source;
     std::unordered_map<word_t, size_t, WordHash> source_lines;
     bool source_changed() const { return loaded_source != asm_source; }
+    bool has_unsaved_session() const {
+        return history.size() != 0 || (asm_source[0] && !sample_loaded);
+    }
     bool ready() const { return !loaded_source.empty() && !source_changed() && !asm_error; }
     void source_edited() {
         is_running = false;

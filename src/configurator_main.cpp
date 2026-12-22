@@ -119,7 +119,7 @@ int main(int argc, char **argv) {
                 // With unsaved changes, ask first: the quit modal
                 // runs in the UI; only quit once it is confirmed.
                 // A second close while the modal is open is ignored.
-                if (state.dirty && !state.quit_confirmed)
+                if (state.HasUnsavedWork() && !state.quit_confirmed)
                     state.quit_requested = true;
                 else
                     done = true;
@@ -183,8 +183,9 @@ int main(int argc, char **argv) {
             ImGui::DockSpace(dockspace, ImVec2(0, 0), ImGuiDockNodeFlags_KeepAliveOnly);
         }
         static bool reported_dirty = false;
-        if (state.dirty != reported_dirty) {
-            reported_dirty = state.dirty;
+        const bool has_unsaved_work = state.HasUnsavedWork();
+        if (has_unsaved_work != reported_dirty) {
+            reported_dirty = has_unsaved_work;
 #ifdef __EMSCRIPTEN__
             WebPlatform::SetUnsavedChanges(reported_dirty);
 #else

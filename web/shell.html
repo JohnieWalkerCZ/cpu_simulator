@@ -75,13 +75,42 @@
   // open workspace, that tab retains its old URL and therefore its old CPU,
   // even when it is refreshed later.
   const handoffPrefix = 'cpu_sandbox_handoff:';
+  const receivedPrefix = 'cpu_sandbox_handoff_received:';
   const maxHandoffs = 16;
+
+  function trimHandoffs(received, keepToken) {
+    const candidates = [];
+    for (let i = 0; i < localStorage.length; ++i) {
+      const key = localStorage.key(i);
+      if (!key?.startsWith(handoffPrefix)) continue;
+      const token = key.slice(handoffPrefix.length);
+      if (token !== keepToken && (localStorage.getItem(receivedPrefix + token) !== null) === received)
+        candidates.push(token);
+    }
+    candidates.sort();
+    while (candidates.length >= maxHandoffs) {
+      const token = candidates.shift();
+      localStorage.removeItem(handoffPrefix + token);
+      localStorage.removeItem(receivedPrefix + token);
+    }
+  }
+
   function handoffField(field) {
     try {
       const token = new URLSearchParams(location.search).get('handoff');
       if (token) {
         const payload = JSON.parse(localStorage.getItem(handoffPrefix + token) || 'null');
-        return typeof payload?.[field] === 'string' ? payload[field] : '';
+        if (typeof payload?.[field] !== 'string') return '';
+        // Only a tab reached by a successful navigation can acknowledge
+        // receipt. Unconfirmed launches cannot evict existing received CPUs.
+        try {
+          const key = receivedPrefix + token;
+          if (localStorage.getItem(key) === null) {
+            localStorage.setItem(key, '1');
+            trimHandoffs(true, token);
+          }
+        } catch (_) {} // the payload is still usable if bookkeeping fails
+        return payload[field];
       }
       // Saved links from an older release can still read their original payload.
       return localStorage.getItem(field === 'json' ? 'cpu_sandbox_config' : 'cpu_sandbox_config_name') || '';
@@ -91,26 +120,29 @@
   }
 
   function transferConfiguration(page, json, name) {
+    let key;
     try {
       const token = Date.now().toString(36) + '-' +
         Array.from(crypto.getRandomValues(new Uint32Array(2)), n => n.toString(36)).join('-');
-      const key = handoffPrefix + token;
-      const previous = [];
-      for (let i = 0; i < localStorage.length; ++i) {
-        const existing = localStorage.key(i);
-        if (existing?.startsWith(handoffPrefix)) previous.push(existing);
-      }
-      previous.sort();
-      while (previous.length >= maxHandoffs) localStorage.removeItem(previous.shift());
+      key = handoffPrefix + token;
+      // Try the write first. When storage is full or disabled, preserve
+      // every prior handoff and never replace the source workspace.
       localStorage.setItem(key, JSON.stringify({ json, name }));
       const url = new URL(page + '.html', location.href);
       url.searchParams.set('config', '@shared');
       url.searchParams.set('handoff', token);
       const target = window.open(url.href, 'cpu_sandbox_' + page);
-      if (target) target.focus();
-      else location.assign(url.href);
+      if (!target) {
+        localStorage.removeItem(key);
+        return false;
+      }
+      try { trimHandoffs(false, token); } catch (_) {}
+      try { target.focus(); } catch (_) {}
       return true;
     } catch (_) {
+      if (key) {
+        try { localStorage.removeItem(key); } catch (_) {}
+      }
       return false;
     }
   }

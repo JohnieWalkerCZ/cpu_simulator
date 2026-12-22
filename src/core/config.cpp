@@ -65,6 +65,36 @@ static void parse_mask_pattern(const nlohmann::json &val, word_t &pattern,
     }
 }
 
+// A range-for over JSON also accepts objects and scalars. Require the declared
+// container first: the editors index lists by position, not by object key.
+static const nlohmann::json &collection(const nlohmann::json &parent, const char *key,
+                                        bool object = false) {
+    const auto &v = parent.at(key);
+    if (object ? !v.is_object() : !v.is_array())
+        throw std::invalid_argument(std::string(key) + (object ? ": expected an object" : ": expected an array"));
+    return v;
+}
+
+static void check_hook(const nlohmann::json &parent, const char *key) {
+    if (!parent.contains(key) || parent.at(key).is_null()) return;
+    for (const auto &node : collection(parent, key)) {
+        const auto type = node.at("type").get<std::string>();
+        if (type == "if") {
+            (void)node.value("condition", "0");
+            check_hook(node, "then");
+            check_hook(node, "else");
+        } else if (type == "assign") {
+            (void)node.at("target").get_ref<const std::string &>();
+            (void)node.value("expr", "0");
+        } else if (type == "call") {
+            (void)node.at("func").get_ref<const std::string &>();
+            if (node.contains("args"))
+                for (const auto &arg : collection(node, "args"))
+                    (void)arg.get_ref<const std::string &>();
+        }
+    }
+}
+
 static void parse_register_recursive(const nlohmann::json &j_reg, Config &cfg,
                                      int &next_phys_idx, int parent_phys_idx,
                                      int parent_reg_idx,
@@ -131,9 +161,8 @@ static void parse_register_recursive(const nlohmann::json &j_reg, Config &cfg,
                 throw std::runtime_error("Register '" + reg.name + "' has a negative offset");
             reg.bit_mapping.resize(reg.width);
             for (int i = 0; i < reg.width; ++i) {
-                int parent_idx = offset + i;
-                if (parent_idx < static_cast<int>(parent_mapping.size())) {
-                    reg.bit_mapping[i] = parent_mapping[parent_idx];
+                if (offset < static_cast<int>(parent_mapping.size()) - i) {
+                    reg.bit_mapping[i] = parent_mapping[offset + i];
                 } else {
                     reg.bit_mapping[i] = -1;
                 }
@@ -145,7 +174,7 @@ static void parse_register_recursive(const nlohmann::json &j_reg, Config &cfg,
     int current_reg_idx = static_cast<int>(cfg.registers.size()) - 1;
 
     if (j_reg.contains("sub_registers")) {
-        for (const auto &child : j_reg["sub_registers"]) {
+        for (const auto &child : collection(j_reg, "sub_registers")) {
             parse_register_recursive(child, cfg, next_phys_idx,
                                      reg.physical_index, current_reg_idx,
                                      reg.role, reg.bit_mapping);
@@ -157,13 +186,13 @@ Config Config::from_json(const nlohmann::json &j) {
     Config cfg;
 
     cfg.name = j.at("name").get<std::string>();
-    cfg.data_width = j["data_bus"].at("width").get<int>();
-    cfg.addr_width = j["address_bus"].at("width").get<int>();
+    cfg.data_width = j.at("data_bus").at("width").get<int>();
+    cfg.addr_width = j.at("address_bus").at("width").get<int>();
     cfg.opcode_width = j.value("instruction_set", nlohmann::json::object())
                            .value("opcode_width", cfg.data_width >= 8 ? 8 : cfg.data_width);
-    cfg.memory_size = json_to_word(j["memory"].at("size"));
-    cfg.endianness = j["memory"].value("endianness", "little");
-    cfg.memory_architecture = j["memory"].value("architecture", "von_neumann");
+    cfg.memory_size = json_to_word(j.at("memory").at("size"));
+    cfg.endianness = j.at("memory").value("endianness", "little");
+    cfg.memory_architecture = j.at("memory").value("architecture", "von_neumann");
     cfg.enforce_alignment = j.value("features", nlohmann::json::object())
                                 .value("alignment_check", false);
     const auto features = j.value("features", nlohmann::json::object());
@@ -205,7 +234,7 @@ Config Config::from_json(const nlohmann::json &j) {
     }
 
     if (features.contains("interrupt_vectors")) {
-        for (const auto &vector : features["interrupt_vectors"]) {
+        for (const auto &vector : collection(features, "interrupt_vectors")) {
             InterruptVectorDef def;
             def.id = vector.at("id").get<int>();
             def.address = json_to_word(vector.at("address"));
@@ -216,7 +245,7 @@ Config Config::from_json(const nlohmann::json &j) {
     }
 
     if (features.contains("page_table")) {
-        for (const auto &mapping : features["page_table"]) {
+        for (const auto &mapping : collection(features, "page_table")) {
             PageMappingDef page;
             page.virtual_start = json_to_word(mapping.at("virtual"));
             page.physical_start = json_to_word(mapping.at("physical"));
@@ -237,8 +266,8 @@ Config Config::from_json(const nlohmann::json &j) {
         cfg.cache.miss_latency = cache.value("miss_latency", 10);
     }
 
-    if (j["memory"].contains("segments")) {
-        for (const auto &seg : j["memory"]["segments"]) {
+    if (j.at("memory").contains("segments")) {
+        for (const auto &seg : collection(j.at("memory"), "segments")) {
             MemorySegmentDef def;
             def.name = seg.at("name").get<std::string>();
             def.start = json_to_word(seg.at("start"));
@@ -259,14 +288,14 @@ Config Config::from_json(const nlohmann::json &j) {
 
     int next_phys_idx = 0;
     if (j.contains("registers")) {
-        const auto &regs = j["registers"];
+        const auto &regs = collection(j, "registers", true);
         if (regs.contains("general_purpose")) {
-            for (const auto &r : regs["general_purpose"]) {
+            for (const auto &r : collection(regs, "general_purpose")) {
                 parse_register_recursive(r, cfg, next_phys_idx, -1, -1, "", {});
             }
         }
         if (regs.contains("special")) {
-            for (const auto &r : regs["special"]) {
+            for (const auto &r : collection(regs, "special")) {
                 parse_register_recursive(r, cfg, next_phys_idx, -1, -1,
                                          r.value("role", ""), {});
             }
@@ -274,10 +303,10 @@ Config Config::from_json(const nlohmann::json &j) {
     }
 
     if (j.contains("alu")) {
-        const auto &alu_json = j["alu"];
+        const auto &alu_json = collection(j, "alu", true);
 
         if (alu_json.contains("flags")) {
-            for (const auto &f : alu_json["flags"]) {
+            for (const auto &f : collection(alu_json, "flags")) {
                 FlagDef flag;
                 flag.name = f.at("name").get<std::string>();
                 flag.bit = f.at("bit").get<int>();
@@ -288,7 +317,7 @@ Config Config::from_json(const nlohmann::json &j) {
         }
 
         if (alu_json.contains("operations")) {
-            for (const auto &op : alu_json["operations"]) {
+            for (const auto &op : collection(alu_json, "operations")) {
                 ALUOp alu_op;
                 alu_op.name = op.at("name").get<std::string>();
                 alu_op.code = op.value("code", (uint8_t)0);
@@ -303,12 +332,14 @@ Config Config::from_json(const nlohmann::json &j) {
                     } else if (pj.is_array()) {
                         for (const auto &line : pj)
                             alu_op.program.push_back(line.get<std::string>());
+                    } else {
+                        throw std::invalid_argument("program: expected a string or an array of lines");
                     }
                 }
 
                 if (op.contains("flag_rules")) {
                     for (auto &[flag_name, logic_type] :
-                         op["flag_rules"].items()) {
+                         collection(op, "flag_rules", true).items()) {
                         alu_op.flag_rules[flag_name] =
                             logic_type.get<std::string>();
                     }
@@ -320,7 +351,7 @@ Config Config::from_json(const nlohmann::json &j) {
 
     if (j.contains("instruction_set") &&
         j["instruction_set"].contains("instructions")) {
-        for (const auto &inst : j["instruction_set"]["instructions"]) {
+        for (const auto &inst : collection(j.at("instruction_set"), "instructions")) {
             Instruction ins;
             ins.name = inst.at("name").get<std::string>();
             ins.opcode = inst.at("opcode").get<uint16_t>();
@@ -342,7 +373,7 @@ Config Config::from_json(const nlohmann::json &j) {
             }
 
             if (inst.contains("encoding")) {
-                for (const auto &enc : inst["encoding"]) {
+                for (const auto &enc : collection(inst, "encoding")) {
                     if (enc.is_number())
                         ins.encoding.push_back(enc.get<int>());
                     else if (enc.is_string()) {
@@ -365,12 +396,14 @@ Config Config::from_json(const nlohmann::json &j) {
                             ins.encoding.push_back(-5);
                         else
                             ins.encoding.push_back(-10);
+                    } else {
+                        throw std::invalid_argument("encoding: expected a number or string token");
                     }
                 }
             }
 
             if (inst.contains("microcode")) {
-                for (const auto &uop_json : inst["microcode"]) {
+                for (const auto &uop_json : collection(inst, "microcode")) {
                     MicroOp uop;
                     uop.action = uop_json.at("action").get<std::string>();
 
@@ -397,7 +430,7 @@ Config Config::from_json(const nlohmann::json &j) {
     }
 
     if (j.contains("peripherals")) {
-        for (const auto &p : j["peripherals"]) {
+        for (const auto &p : collection(j, "peripherals")) {
             PeripheralDef def;
             def.name = p.at("name").get<std::string>();
             def.type = p.at("type").get<std::string>();
@@ -411,7 +444,7 @@ Config Config::from_json(const nlohmann::json &j) {
             }
 
             if (p.contains("parameters")) {
-                for (auto &[key, val] : p["parameters"].items()) {
+                for (auto &[key, val] : collection(p, "parameters", true).items()) {
                     if (val.is_string())
                         def.parameters[key] = val.get<std::string>();
                     else if (val.is_number_integer() || val.is_number_unsigned())
@@ -422,7 +455,7 @@ Config Config::from_json(const nlohmann::json &j) {
             }
 
             if (p.contains("internal_state")) {
-                for (auto &[key, val] : p["internal_state"].items()) {
+                for (auto &[key, val] : collection(p, "internal_state", true).items()) {
                     def.internal_state[key] =
                         (val.is_number() || val.is_string())
                             ? json_to_word(val)
@@ -431,7 +464,7 @@ Config Config::from_json(const nlohmann::json &j) {
             }
 
             if (p.contains("registers")) {
-                for (const auto &r : p["registers"]) {
+                for (const auto &r : collection(p, "registers")) {
                     PeripheralRegisterDef rdef;
                     rdef.name = r.at("name").get<std::string>();
                     rdef.offset = r.at("offset").get<int>();
@@ -441,6 +474,8 @@ Config Config::from_json(const nlohmann::json &j) {
                                       ? json_to_word(r["initial"])
                                       : 0;
 
+                    check_hook(r, "on_read");
+                    check_hook(r, "on_write");
                     if (r.contains("on_read"))
                         rdef.on_read = r["on_read"];
                     if (r.contains("on_write"))
@@ -450,6 +485,7 @@ Config Config::from_json(const nlohmann::json &j) {
             }
 
             if (p.contains("tick_behavior")) {
+                check_hook(p, "tick_behavior");
                 def.tick_behavior = p["tick_behavior"];
             }
 

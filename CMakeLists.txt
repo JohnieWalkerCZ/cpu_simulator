@@ -448,6 +448,9 @@ set_tests_properties(grade_mul_instruction_example PROPERTIES PASS_REGULAR_EXPRE
 add_executable(test_configurator_recovery tests/test_configurator_recovery.cpp)
 target_link_libraries(test_configurator_recovery PRIVATE cpu_core imgui SDL2::SDL2)
 add_test(NAME test_configurator_recovery COMMAND test_configurator_recovery)
+add_executable(test_configurator_drafts tests/test_configurator_drafts.cpp)
+target_link_libraries(test_configurator_drafts PRIVATE cpu_core imgui SDL2::SDL2)
+add_test(NAME test_configurator_drafts COMMAND test_configurator_drafts)
 find_program(CPU_SANDBOX_NODE NAMES node nodejs)
 if(CPU_SANDBOX_NODE AND NOT EMSCRIPTEN)
     add_test(NAME test_web_shell

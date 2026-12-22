@@ -186,8 +186,34 @@ void SetUnsavedChanges(bool dirty) {
 #else
     if (g_registered_pid_file.empty())
         return;
-    std::ofstream(g_registered_pid_file, std::ios::trunc)
-        << OwnPid() << '\n' << (dirty ? "dirty\n" : "");
+    const auto still_owns_record = [] {
+        std::ifstream in(g_registered_pid_file);
+        long pid = 0;
+        return (in >> pid) && pid == OwnPid();
+    };
+    if (!still_owns_record())
+        return;
+    auto staged = g_registered_pid_file;
+    staged += "." + std::to_string(OwnPid()) + ".tmp";
+    {
+        std::ofstream out(staged, std::ios::trunc);
+        out << OwnPid() << '\n' << (dirty ? "dirty\n" : "");
+        out.close();
+        if (!out) {
+            std::error_code ec;
+            std::filesystem::remove(staged, ec);
+            return;
+        }
+    }
+    // Never present a temporarily empty pid file to a launcher while the
+    // simulator or configurator switches between clean and dirty.
+    std::error_code ec;
+    if (still_owns_record()) {
+        std::filesystem::rename(staged, g_registered_pid_file, ec);
+        if (!ec)
+            return;
+    }
+    std::filesystem::remove(staged, ec);
 #endif
 }
 
@@ -263,18 +289,10 @@ bool PreviousHasUnsavedChanges(const std::string &exe_name, const std::filesyste
 #endif
 }
 
-bool TerminatePrevious(const std::string &exe_name, const std::filesystem::path &dir) {
-#ifdef __EMSCRIPTEN__
-    (void)exe_name;
-    (void)dir;
-    return false;
-#else
-    std::ifstream in(PidFile(exe_name, dir));
-    long pid = 0;
-    if (!(in >> pid) || pid <= 0 || pid == OwnPid())
+#ifndef __EMSCRIPTEN__
+static bool TerminateInstance(const std::string &exe_name, long pid) {
+    if (pid <= 0 || pid == OwnPid() || ProcessImageName(pid) != ExeFileName(exe_name))
         return false;
-    if (ProcessImageName(pid) != ExeFileName(exe_name))
-        return false; // stale file: that pid now belongs to something else
 #ifdef _WIN32
     HANDLE process = OpenProcess(PROCESS_TERMINATE, FALSE, static_cast<DWORD>(pid));
     if (!process)
@@ -285,6 +303,18 @@ bool TerminatePrevious(const std::string &exe_name, const std::filesystem::path 
 #else
     return kill(static_cast<pid_t>(pid), SIGTERM) == 0;
 #endif
+}
+#endif
+
+bool TerminatePrevious(const std::string &exe_name, const std::filesystem::path &dir) {
+#ifdef __EMSCRIPTEN__
+    (void)exe_name;
+    (void)dir;
+    return false;
+#else
+    long pid;
+    bool dirty;
+    return RecordedInstance(exe_name, dir, pid, dirty) && TerminateInstance(exe_name, pid);
 #endif
 }
 
@@ -307,15 +337,15 @@ bool LaunchSiblingApp(const char *argv0, const std::string &exe_name,
     if (!WebPlatform::OpenOtherPage(exe_name, json.str(),
                                     std::filesystem::path(config_path).filename().string())) {
         message = I18n::English()
-            ? "Cannot transfer the configuration. Check browser storage, or download the JSON."
-            : "Konfiguraci nelze předat. Zkontrolujte úložiště prohlížeče nebo stáhněte JSON.";
+            ? "Cannot transfer the configuration. Allow pop-ups, check browser storage, or download the JSON."
+            : "Konfiguraci nelze předat. Povolte vyskakovací okna, zkontrolujte úložiště prohlížeče nebo stáhněte JSON.";
         return false;
     }
     message = I18n::English()
         ? "Requested a configuration transfer. Confirm the tab switch if the browser asks."
         : "Konfigurace je připravena k předání. Pokud se prohlížeč zeptá, potvrďte přechod.";
     return true;
-#endif
+#else
     std::filesystem::path exe;
 #ifdef _WIN32
     const std::string file_name = exe_name + ".exe";
@@ -328,26 +358,38 @@ bool LaunchSiblingApp(const char *argv0, const std::string &exe_name,
                      exe_name, exe_name);
         return false;
     }
-    // Warn once before throwing away unsaved work; the same call again confirms.
-    static std::string warned_for;
-    const bool unsaved = PreviousHasUnsavedChanges(exe_name, InstanceDir());
-    if (!unsaved)
-        warned_for.clear(); // a later dirty window must warn again
-    if (unsaved && warned_for != exe_name) {
-        warned_for = exe_name;
-        message = Tf("The open {} has unsaved changes that would be lost. Save them there "
-                     "first, or click again to replace it anyway.",
-                     exe_name);
-        return false;
-    }
-    warned_for.clear();
-    const bool replaced = TerminatePrevious(exe_name, InstanceDir());
     std::error_code ec;
     std::string launch_config;
     if (!config_path.empty()) {
         const auto absolute = std::filesystem::absolute(config_path, ec);
         launch_config = ec ? config_path : absolute.string();
     }
+
+    // Confirmation belongs to the exact receiving process and file. A later
+    // click on a different configuration/instance is not permission to end it.
+    using Clock = std::chrono::steady_clock;
+    struct PendingReplacement {
+        std::string executable;
+        std::string config;
+        long pid = 0;
+        Clock::time_point expires;
+    };
+    static PendingReplacement pending;
+    const auto now = Clock::now();
+    const auto dir = InstanceDir();
+    long pid = 0;
+    bool dirty = false;
+    const bool previous = RecordedInstance(exe_name, dir, pid, dirty);
+    if (previous && dirty && (pending.pid != pid || pending.executable != exe_name ||
+                              pending.config != launch_config || now >= pending.expires)) {
+        pending = {exe_name, launch_config, pid, now + std::chrono::seconds(30)};
+        message = Tf("The open {} has unsaved changes that would be lost. Save them there "
+                     "first, or click again to replace it anyway.",
+                     exe_name);
+        return false;
+    }
+    pending = {};
+    const bool replaced = previous && TerminateInstance(exe_name, pid);
 #ifdef _WIN32
     // No shell: CreateProcess detached, without a console window.
     std::string cmdline =
@@ -383,6 +425,7 @@ bool LaunchSiblingApp(const char *argv0, const std::string &exe_name,
                        launch_config)
                   : Tf("Launched {} with {}.", exe_name, launch_config);
     return true;
+#endif
 }
 
 } // namespace AppLauncher

@@ -80,3 +80,23 @@ cfgPage.localStorage.setItem = () => { throw new Error('Storage disabled'); };
 assert.equal(cfgPage.Module.cpuSandboxTransfer('cpu_sim', '{}', 'denied.json'), false);
 assert.equal(boot('en', destination.url, shared).Module.cpuSandboxHandoffField('name'), 'b.json');
 console.log('Web handoff state checks passed.');
+
+// A blocked popup must preserve the source URL and all previously received
+// configurations. A canceled destination must not age out an accepted URL.
+const sourceUrl = 'https://example.test/cpu_configurator.html';
+const blocked = boot('en', sourceUrl, shared);
+const priorStorage = new Map(shared);
+assert.equal(blocked.Module.cpuSandboxTransfer('cpu_sim', '{}', 'blocked.json'), false);
+assert.equal(blocked.location.href, sourceUrl);
+assert.deepEqual(shared, priorStorage);
+const cancellable = boot('en', sourceUrl, shared, () => ({ focus() {} }));
+for (let i = 0; i < 32; ++i)
+    assert.equal(cancellable.Module.cpuSandboxTransfer('cpu_sim', '{}', 'canceled.json'), true);
+assert.equal(boot('en', acceptedA, shared).Module.cpuSandboxHandoffField('name'), 'a.json');
+assert.equal(boot('en', destination.url, shared).Module.cpuSandboxHandoffField('name'), 'b.json');
+const intactWhenFull = new Map(shared);
+cancellable.localStorage.setItem = () => { throw new Error('Storage quota reached'); };
+assert.equal(cancellable.Module.cpuSandboxTransfer('cpu_sim', '{}', 'full.json'), false);
+assert.deepEqual(shared, intactWhenFull);
+assert.equal(cancellable.location.href, sourceUrl);
+console.log('Blocked, canceled and storage-full handoff checks passed.');

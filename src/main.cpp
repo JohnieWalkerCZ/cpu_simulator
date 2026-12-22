@@ -95,11 +95,6 @@ int main(int argc, char **argv) {
         WebPlatform::ReportStartupError("configuration", "The architecture layout is invalid.");
         return 1;
     }
-#ifdef __EMSCRIPTEN__
-    WebPlatform::NameThisWindow("cpu_sim");
-#else
-    AppLauncher::RegisterInstance("cpu_sim");
-#endif
     CPU cpu(cfg);
     PeripheralsState p_state;
     InitializePeripherals(cpu, p_state);
@@ -118,6 +113,11 @@ int main(int argc, char **argv) {
     io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
     ImGui_ImplSDL2_InitForOpenGL(window, gl_context);
     ImGui_ImplOpenGL3_Init(glsl_version);
+#ifdef __EMSCRIPTEN__
+    WebPlatform::NameThisWindow("cpu_sim");
+#else
+    AppLauncher::RegisterInstance("cpu_sim");
+#endif
 
     GUIState gui;
     cpu.get_executor().set_watchpoint_callback(
@@ -220,8 +220,9 @@ int main(int argc, char **argv) {
     std::thread cpu_worker(RunCPUWorkerLoop, std::ref(cpu), std::ref(gui));
 #endif
 
-#ifdef __EMSCRIPTEN__
-    bool browser_discard_guard = false;
+    bool reported_unsaved_session = false;
+#ifndef __EMSCRIPTEN__
+    bool quit_requested = false;
 #endif
     std::function<void()> frame = [&]() {
 #ifdef __EMSCRIPTEN__
@@ -236,8 +237,17 @@ int main(int argc, char **argv) {
         SDL_Event event;
         while (SDL_PollEvent(&event)) {
             ImGui_ImplSDL2_ProcessEvent(&event);
-            if (event.type == SDL_QUIT)
+            if (event.type == SDL_QUIT) {
+#ifdef __EMSCRIPTEN__
                 done = true;
+#else
+                std::lock_guard<std::mutex> lock(gui.cpu_mutex);
+                if (gui.has_unsaved_session())
+                    quit_requested = true;
+                else
+                    done = true;
+#endif
+            }
         }
 
         static Uint64 last_ticks = SDL_GetPerformanceCounter();
@@ -350,18 +360,38 @@ int main(int argc, char **argv) {
                 gui.execution_focus = GUIState::ExecutionFocus::None;
                 UI_SystemSchematic(cpu, gui, show_teaching);
             }
+            const bool protect_run = gui.has_unsaved_session();
 #ifdef __EMSCRIPTEN__
-            // Launching a new configuration from the other tab can reload
-            // this tab too. Keep the existing run or authored program unless
-            // the browser navigation is confirmed.
-            const bool protect_run = gui.history.size() != 0 ||
-                                     (gui.asm_source[0] && !gui.sample_loaded);
-            if (!confirmed_preset_switch && protect_run != browser_discard_guard) {
-                browser_discard_guard = protect_run;
-                WebPlatform::SetUnsavedChanges(browser_discard_guard);
+            if (!confirmed_preset_switch && protect_run != reported_unsaved_session) {
+                reported_unsaved_session = protect_run;
+                WebPlatform::SetUnsavedChanges(protect_run);
+            }
+#else
+            if (protect_run != reported_unsaved_session) {
+                reported_unsaved_session = protect_run;
+                AppLauncher::SetUnsavedChanges(protect_run);
             }
 #endif
         }
+#ifndef __EMSCRIPTEN__
+        if (quit_requested && !ImGui::IsPopupOpen("###QuitModal"))
+            ImGui::OpenPopup("###QuitModal");
+        if (ImGui::BeginPopupModal(T("Quit without saving?###QuitModal"), nullptr,
+                                   ImGuiWindowFlags_AlwaysAutoResize)) {
+            ImGui::TextUnformatted(T("You have unsaved changes. Quit without saving?"));
+            if (ImGui::Button(T("Cancel")) || ImGui::IsKeyPressed(ImGuiKey_Escape)) {
+                quit_requested = false;
+                ImGui::CloseCurrentPopup();
+            }
+            ImGui::SameLine();
+            if (ImGui::Button(T("Quit"))) {
+                done = true;
+                quit_requested = false;
+                ImGui::CloseCurrentPopup();
+            }
+            ImGui::EndPopup();
+        }
+#endif
         Tour::Draw(); // after the windows, outside the CPU lock (the action takes it)
 
         ImGui::Render();

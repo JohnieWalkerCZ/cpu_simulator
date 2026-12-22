@@ -22,7 +22,7 @@ Bez argumentu se otevře nová šablona. Cesta jako argument otevře existujíc�
 - **Nový** vytvoří šablonu; tlačítka předloh načtou dodané konfigurace.
 - **Otevřít** otevře soubor z cesty na liště; pod ní jsou dostupné poslední soubory. Pro vlastní soubor ve webové verzi použijte **Nahrát JSON...**.
 - **Uložit** zapíše dokument do zobrazené cesty. Chcete-li kopii, zadejte do pole **Soubor:** jinou cestu a pak zvolte **Uložit jako**. Ve webové verzi se JSON stáhne.
-- **Spustit simulátor s konfigurací** ověří a uloží dokument a spustí jeho model. Neplatnou konfiguraci nespustí. Cíl `cpu_sim` musí být sestaven vedle konfigurátoru. V simulátoru otevře konfiguraci zpět tlačítko **Upravit v konfigurátoru**.
+- **Spustit simulátor s konfigurací** ověří model a spustí ho v simulátoru. Desktop nejdřív uloží soubor na zadanou cestu; cíl `cpu_sim` musí být sestaven vedle konfigurátoru. Web předá samostatnou kopii, ale neuloží zdrojový dokument ani nezruší upozornění na neuložené změny. Když prohlížeč předání zablokuje, nechte zdrojovou kartu otevřenou a povolte vyskakovací okna nebo stáhněte konfiguraci tlačítkem **Uložit**. V simulátoru otevře konfiguraci zpět tlačítko **Upravit v konfigurátoru**.
 - **Zpět** a **Znovu** vracejí a opakují změny, maximálně 50 kroků. Mazání a opuštění neuložených změn vyžadují potvrzení.
 - **Prohlídka** ukazuje ovládání a lze ji přehrát znovu. **Navrhnout procesor krok za krokem** je samostatný průvodce, který otvírá karty podle pořadí návrhu a upozorňuje na související problémy. Návrh za vás nemění.
 - Vpravo na liště jsou volby **Motiv**, **Jazyk** (čeština / angličtina, platí pro celou aplikaci) a **Měřítko UI**.
@@ -45,7 +45,7 @@ Zkratky se nespouštějí při úpravě textového pole. Měřítko rozhraní lz
 - **Instrukce**: instrukce, jejich kódování a mikrooperace. Náhled ukazuje assemblerový tvar, operandy a výslednou latenci.
 - **Problémy**: diagnostika celé konfigurace. Kliknutí na problém přejde na příslušnou položku.
 - **Periferie**: periferie, registry, stav a chování při čtení, zápisu a tiku.
-- **JSON**: přímá úprava dokumentu. **Použít JSON** použije text; **Načíst znovu z dokumentu** obnoví text z aktuálního dokumentu.
+- **JSON**: přímá úprava dokumentu. **Použít JSON** použije koncept. **Načíst znovu z dokumentu** se nejprve zeptá, zda ho má zahodit. Nepoužitý koncept se počítá jako neuložená práce a blokuje uložení, spuštění i vrácení změn dokumentu, dokud ho nepoužijete nebo nezahodíte. Pokud mají pole nepodporovaný tvar, najdete je přes kartu **Problémy** a opravíte na kartě JSON.
 
 U složitějších polí zobrazí symbol `(?)` krátkou nápovědu. Stavový řádek shrnuje platnost konfigurace. Export a spuštění simulátoru jsou při neplatné konfiguraci zablokované.
 

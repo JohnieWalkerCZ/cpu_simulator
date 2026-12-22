@@ -20,7 +20,7 @@ Without an argument, the editor opens a new template. Pass a path to open an exi
 - **New** creates a template; preset buttons load the supplied configurations.
 - **Open** opens the path entered in the toolbar; recent files are listed below. On the web use **Upload JSON...** for a file on your computer.
 - **Save** writes to the displayed path. To make a copy, enter another path in the **File:** field before choosing **Save As**. On the web, saving downloads a JSON file.
-- **Run simulator with configuration** validates and saves the document, then launches the simulator with this model. It refuses to launch an invalid configuration. Build `cpu_sim` alongside the configurator first. The simulator's **Edit in Configurator** button opens the configuration again.
+- **Run simulator with configuration** validates the model, then launches it in the simulator. On desktop it saves to the displayed file first; build `cpu_sim` alongside the configurator. On the web it transfers a separate copy without saving or clearing unsaved changes in the source. If the browser blocks the transfer, keep the source tab open and allow pop-ups or use **Save** to download the configuration. The simulator's **Edit in Configurator** button opens the configuration again.
 - **Undo** and **Redo** reverse or repeat up to 50 edits. Deletion and leaving unsaved changes require confirmation.
 - **Tour** walks through the interface and can be replayed. **Build a processor step by step** is a separate guide that opens the tabs in design order and points to relevant diagnostics. It does not write the design for you.
 - **Theme**, **Language** (English / Czech, applies to the whole application) and **UI scale** are on the right of the toolbar.
@@ -43,7 +43,7 @@ Shortcuts do not fire while editing a text field. The toolbar controls the UI sc
 - **Instructions**: instructions, encoding and micro-operations. The preview shows the assembly form, operands and effective latency.
 - **Problems**: diagnostics for the whole configuration. Click a problem to navigate to its item.
 - **Peripherals**: peripherals, registers, state and read, write and tick behavior.
-- **JSON**: edit the document directly. **Apply JSON** applies the text; **Reload from document** restores the text from the current document.
+- **JSON**: edit the document directly. **Apply JSON** applies the draft; **Reload from document** asks before discarding it. An unapplied draft counts as unsaved work and blocks Save, Launch and document undo until you apply or discard it. If fields have unsupported shapes, repair them on the JSON tab and use **Problems** to find them.
 
 Hover over `(?)` for help with a field. The status line summarizes validation. Export and simulator launch are blocked while the configuration is invalid.
 

@@ -38,6 +38,7 @@
 #include <fstream>
 #include <functional>
 #include <nlohmann/json.hpp>
+#include <optional>
 #include <sstream>
 #include <string>
 #include <unordered_map>
@@ -319,8 +320,9 @@ struct ConfiguratorState {
     // Pending unsaved-changes confirmations (Group 1).
     bool open_confirm_pending = false;
     std::string pending_open_path; // empty = New template
-    bool quit_requested = false;   // SDL_QUIT seen while dirty
+    bool quit_requested = false;   // SDL_QUIT seen with unsaved work
     bool quit_confirmed = false;   // set by the quit modal; main loop reads
+    bool discard_json_confirm_pending = false;
 
     // Pending navigation from a clicked problem (Group 2): the tab to
     // switch to, consumed by UI_Configurator on the next frame.
@@ -349,6 +351,10 @@ struct ConfiguratorState {
     std::unordered_map<std::string, std::string> text_bufs;
     std::unordered_set<std::string> text_no_resync;
     std::string active_text_key;
+    static constexpr const char *kJsonBufferKey = "__json__";
+    // Unlike the widget cache, this draft survives switching tabs and
+    // rebuilding editors. It becomes part of doc only on Apply.
+    std::optional<std::string> json_draft;
 
     // List selections.
     int sel_group = 0; // 0 = general_purpose, 1 = special
@@ -387,6 +393,34 @@ struct ConfiguratorState {
         ++doc_version;
     }
 
+    bool HasJsonDraft() const { return json_draft.has_value(); }
+    bool HasUnsavedWork() const { return dirty || HasJsonDraft(); }
+
+    void SetJsonDraft(const std::string &text, const std::string &document_text) {
+        if (text == document_text)
+            json_draft.reset();
+        else
+            json_draft = text;
+    }
+
+    void DiscardJsonDraft() {
+        json_draft.reset();
+        text_bufs.erase(kJsonBufferKey);
+        text_no_resync.erase(kJsonBufferKey);
+        if (active_text_key == kJsonBufferKey)
+            active_text_key.clear();
+    }
+
+    bool RequireAppliedJsonDraft() {
+        if (!HasJsonDraft())
+            return true;
+        goto_tab = "JSON";
+        action_msg = I18n::English()
+            ? "Apply or discard the JSON draft first."
+            : "Nejprve použijte nebo zahoďte rozepsaný JSON.";
+        return false;
+    }
+
     void ClearTextBufs() {
         text_bufs.clear();
         text_no_resync.clear();
@@ -395,6 +429,7 @@ struct ConfiguratorState {
 
     void LoadTemplate() {
         doc = ConfiguratorDetail::DefaultTemplate();
+        DiscardJsonDraft();
         lock_baseline = nullptr;
         path.clear();
         dirty = false;
@@ -422,6 +457,7 @@ struct ConfiguratorState {
             return false;
         }
         doc = parsed;
+        DiscardJsonDraft();
         lock_baseline = AssignmentLock::spec(parsed) ? parsed : nlohmann::json();
         path = file_path;
         dirty = false;
@@ -439,6 +475,8 @@ struct ConfiguratorState {
     }
 
     bool SaveToFile(const std::string &file_path) {
+        if (!RequireAppliedJsonDraft())
+            return false;
         std::ofstream f(file_path);
         if (!f.is_open()) {
             action_msg = Tf("Cannot write file: {}", file_path);
@@ -451,6 +489,7 @@ struct ConfiguratorState {
         }
         path = file_path;
         dirty = false;
+        history.push(doc);
         history.markSaved();
         if (!settings_path.empty()) {
             AddRecent(settings, file_path);
@@ -500,33 +539,30 @@ struct ConfiguratorState {
     // stays authoritative for the pass/fail verdict that gates Export
     // and Launch, while ConfigDiagnostics::Diagnose() supplies the
     // detailed problem list shown in the Problems tab and under each
-    // instruction. Diagnose() never throws on malformed documents, so
-    // it also runs when the loader cannot parse the document at all.
+    // instruction. Reject unparseable structures before array-indexed forms
+    // see them. Keep the original JSON and publish the failure in Problems.
     void RefreshValidation() {
-        std::vector<ConfigDiagnostics::Issue> issues =
-            ConfigDiagnostics::Diagnose(doc);
-        if (!lock_baseline.is_null())
-            AddLockedChangeIssues(issues);
-        problem_count = static_cast<int>(issues.size());
-        problems = issues;
         document_type_error = false;
+        problems.clear();
         try {
             Config cfg = Config::from_json(doc);
             valid = cfg.validate();
+            problems = ConfigDiagnostics::Diagnose(doc);
+            if (!lock_baseline.is_null())
+                AddLockedChangeIssues(problems);
         } catch (const std::exception &e) {
-            document_type_error = dynamic_cast<const nlohmann::json::type_error *>(&e) != nullptr;
+            document_type_error = true;
             valid = false;
             validation_msg = Tf("Cannot parse/validate: {}", e.what());
-            if (!issues.empty())
-                validation_msg +=
-                    issues.size() == 1
-                        ? Tf(" ({} problem; see the Problems tab.)",
-                             issues.size())
-                        : Tf(" ({} problems; see the Problems tab.)",
-                             issues.size());
+            problems.push_back({"JSON", validation_msg,
+                I18n::English() ? "Correct this field in the JSON tab."
+                                : "Oprav toto pole v záložce JSON.", "JSON", -1, ""});
+            problem_count = static_cast<int>(problems.size());
             last_validated_version = doc_version;
             return;
         }
+        const auto &issues = problems;
+        problem_count = static_cast<int>(issues.size());
         if (issues.empty()) {
             validation_msg =
                 valid ? T("Valid configuration.")
@@ -619,6 +655,7 @@ inline void HelpMarker(const char *text);
 
 inline void InsertExampleHook(ConfiguratorState &st, nlohmann::json &obj,
                               const char *key);
+inline void OfferDownload(ConfiguratorState &st);
 
 inline bool InputTextBuf(ConfiguratorState &st, const char *label,
                          const std::string &key, std::string &value,
@@ -668,7 +705,7 @@ inline void EditJsonString(ConfiguratorState &st, const char *label,
                            nlohmann::json &obj, const char *key,
                            const std::string &id,
                            bool erase_when_empty = false) {
-    std::string v = obj.value(key, std::string(""));
+    std::string v = obj.contains(key) ? JsonScalarToString(obj.at(key)) : "";
     if (InputTextBuf(st, label, id, v)) {
         if (v.empty() && erase_when_empty)
             obj.erase(key);
@@ -736,7 +773,7 @@ inline void EditJsonCombo(ConfiguratorState &st, const char *label,
                           nlohmann::json &obj, const char *key,
                           const char *const *items, int count,
                           const std::string &def, bool push_undo = true) {
-    const std::string cur = obj.value(key, def);
+    const std::string cur = obj.contains(key) ? JsonScalarToString(obj.at(key)) : def;
     int idx = 0;
     for (int i = 0; i < count; ++i)
         if (cur == items[i])
@@ -1060,16 +1097,20 @@ inline void DrawRegisterEditor(ConfiguratorState &st, nlohmann::json &reg,
 
 inline void DrawRegistersTab(ConfiguratorState &st) {
     nlohmann::json &doc = st.doc;
-    if (!doc.contains("registers") || !doc["registers"].is_object())
-        doc["registers"] = {{"general_purpose", nlohmann::json::array()},
-                            {"special", nlohmann::json::array()}};
     static const char *groups[] = {"general_purpose", "special"};
     static const char *group_labels[] = {"General purpose", "Special"};
+    // Optional groups need not exist in legacy files. Looking at this tab
+    // must not insert JSON null where the parser expects an array.
+    nlohmann::json empty_group = nlohmann::json::array();
+    auto group = [&](int g) -> nlohmann::json & {
+        return doc.contains("registers") && doc["registers"].contains(groups[g])
+            ? doc["registers"][groups[g]] : empty_group;
+    };
 
     BeginResizableColumn(st, "reg_list", 230);
     size_t reg_shown = 0, reg_total = 0;
     for (int g = 0; g < 2; ++g) {
-        const nlohmann::json &arr = doc["registers"][groups[g]];
+        const nlohmann::json &arr = group(g);
         reg_total += arr.size();
         for (size_t i = 0; i < arr.size(); ++i)
             if (NameMatchesFilter(arr[i].value("name", "?"),
@@ -1079,7 +1120,7 @@ inline void DrawRegistersTab(ConfiguratorState &st) {
     DrawNameFilter(st, "filter/registers", st.filter_registers, reg_shown, reg_total);
     for (int g = 0; g < 2; ++g) {
         ImGui::Text("%s:", T(group_labels[g]));
-        nlohmann::json &arr = doc["registers"][groups[g]];
+        nlohmann::json &arr = group(g);
         for (size_t i = 0; i < arr.size(); ++i) {
             if (!NameMatchesFilter(arr[i].value("name", "?"),
                                    st.filter_registers))
@@ -1102,16 +1143,17 @@ inline void DrawRegistersTab(ConfiguratorState &st) {
                                     {"initial", 0}};
             if (g == 1)
                 fresh["role"] = "";
-            arr.push_back(fresh);
+            auto &destination = doc["registers"][groups[g]];
+            destination.push_back(fresh);
             st.sel_group = g;
-            st.sel_register = static_cast<int>(arr.size()) - 1;
+            st.sel_register = static_cast<int>(destination.size()) - 1;
             st.ClearTextBufs();
             st.MarkDirty();
             PushUndoSnapshot(st);
         }
     }
     EndResizableColumnPair(st, "reg_list", "reg_editor");
-    nlohmann::json &arr = doc["registers"][groups[st.sel_group]];
+    nlohmann::json &arr = group(st.sel_group);
     if (!arr.empty()) {
         st.sel_register =
             std::clamp(st.sel_register, 0, static_cast<int>(arr.size()) - 1);
@@ -1783,7 +1825,7 @@ inline void EditMicroOpArg(ConfiguratorState &st, const nlohmann::json &doc,
                            const MicroOpEditor::ArgSpec &spec,
                            const std::string &ubase) {
     const std::string key = spec.key;
-    const std::string cur = uop.value(key, std::string(""));
+    const std::string cur = uop.contains(key) ? JsonScalarToString(uop.at(key)) : "";
     if (spec.kind == MicroOpEditor::ArgKind::kBool) {
         // Boolean flags are stored as the strings "true"/"false".
         bool b = (cur == "true");
@@ -2975,7 +3017,7 @@ inline void DrawPeripheralsTab(ConfiguratorState &st) {
                 p.erase("parameters");
         }
         if (type == "color_display" && p.contains("parameters") && p["parameters"].is_object() &&
-            p["parameters"].value("mode", "pixels") == "registers")
+            p["parameters"].contains("mode") && p["parameters"]["mode"] == "registers")
             DrawDisplayRegisterAddresses(doc, p);
         if (type == "declarative" && ImGui::CollapsingHeader(T("Parameters and internal state"))) {
             ImGui::TextWrapped("%s", T("Parameters describe device settings. Internal state holds values "
@@ -3080,36 +3122,44 @@ inline void DrawPeripheralsTab(ConfiguratorState &st) {
     ImGui::EndChild();
 }
 
+inline bool ApplyJsonDraft(ConfiguratorState &st) {
+    if (!st.HasJsonDraft())
+        return false;
+    try {
+        nlohmann::json parsed = nlohmann::json::parse(*st.json_draft);
+        if (!parsed.is_object())
+            throw std::invalid_argument(T("The configuration document is not a JSON object."));
+        if (st.doc != parsed) {
+            st.doc = std::move(parsed);
+            st.MarkDirty();
+            PushUndoSnapshot(st);
+        }
+        st.DiscardJsonDraft();
+        st.ClearTextBufs();
+        st.action_msg = T("Applied edited JSON.");
+        return true;
+    } catch (const std::exception &e) {
+        st.action_msg = Tf("Invalid JSON: {}", e.what());
+        return false;
+    }
+}
+
 inline void DrawJsonTab(ConfiguratorState &st) {
     ImGui::TextWrapped("%s", T("Raw JSON view of the whole configuration. Edit the text and press "
         "Apply to replace the document (the other tabs then show the new "
         "values). Invalid JSON is rejected and the document is kept."));
-    std::string text = st.doc.dump(2);
-    // Live-typed text is kept in the "__json__" buffer; Apply commits it.
-    InputTextMultilineBuf(st, "##rawjson", "__json__", text,
-                          ImVec2(-1, -40));
-    if (ImGui::Button(T("Apply JSON"))) {
-        try {
-            const nlohmann::json parsed =
-                nlohmann::json::parse(st.text_bufs["__json__"]);
-            if (!parsed.is_object())
-                throw std::invalid_argument(T("The configuration document is not a JSON object."));
-            st.text_no_resync.erase("__json__");
-            st.doc = parsed;
-            st.ClearTextBufs();
-            st.MarkDirty();
-            PushUndoSnapshot(st);
-            st.action_msg = T("Applied edited JSON.");
-        } catch (const std::exception &e) {
-            st.action_msg = Tf("Invalid JSON: {}", e.what());
-            st.text_no_resync.insert("__json__");
-        }
-    }
+    const std::string document_text = st.doc.dump(2);
+    std::string text = st.json_draft.value_or(document_text);
+    if (InputTextMultilineBuf(st, "##rawjson", ConfiguratorState::kJsonBufferKey, text,
+                              ImVec2(-1, -40)))
+        st.SetJsonDraft(text, document_text);
+    ImGui::BeginDisabled(!st.HasJsonDraft());
+    if (ImGui::Button(T("Apply JSON")))
+        ApplyJsonDraft(st);
     ImGui::SameLine();
-    if (ImGui::Button(T("Reload from document"))) {
-        st.text_no_resync.erase("__json__");
-        st.text_bufs.erase("__json__");
-    }
+    if (ImGui::Button(T("Reload from document")))
+        st.discard_json_confirm_pending = true;
+    ImGui::EndDisabled();
 }
 
 // ---- Group 1 (Safety): undo/redo, delete confirmation, unsaved
@@ -3123,6 +3173,8 @@ inline void PushUndoSnapshot(ConfiguratorState &st) {
 }
 
 inline void DoUndo(ConfiguratorState &st) {
+    if (!st.RequireAppliedJsonDraft())
+        return;
     const std::optional<nlohmann::json> prev = st.history.undo();
     if (!prev.has_value())
         return;
@@ -3133,6 +3185,8 @@ inline void DoUndo(ConfiguratorState &st) {
 }
 
 inline void DoRedo(ConfiguratorState &st) {
+    if (!st.RequireAppliedJsonDraft())
+        return;
     const std::optional<nlohmann::json> next = st.history.redo();
     if (!next.has_value())
         return;
@@ -3454,7 +3508,7 @@ inline void ApplyPendingDelete(ConfiguratorState &st) {
 // when the document has unsaved changes; otherwise load at once.
 inline void RequestLoad(ConfiguratorState &st,
                         const std::string &file_path) {
-    if (st.dirty) {
+    if (st.HasUnsavedWork()) {
         st.pending_open_path = file_path;
         st.open_confirm_pending = true;
         return;
@@ -3463,7 +3517,7 @@ inline void RequestLoad(ConfiguratorState &st,
 }
 
 inline void RequestNewTemplate(ConfiguratorState &st) {
-    if (st.dirty) {
+    if (st.HasUnsavedWork()) {
         st.pending_open_path.clear();
         st.open_confirm_pending = true;
         return;
@@ -3514,6 +3568,31 @@ inline void RenderOpenConfirmModal(ConfiguratorState &st) {
         ImGui::SameLine();
         if (ImGui::Button(T("Cancel"))) {
             st.open_confirm_pending = false;
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndPopup();
+    }
+}
+
+inline void RenderDiscardJsonModal(ConfiguratorState &st) {
+    if (!st.discard_json_confirm_pending)
+        return;
+    ImGui::OpenPopup("###DiscardJsonDraft");
+    const char *title = I18n::English()
+        ? "Discard JSON draft?###DiscardJsonDraft"
+        : "Zahodit rozepsaný JSON?###DiscardJsonDraft";
+    if (ImGui::BeginPopupModal(title, nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+        ImGui::TextWrapped("%s", I18n::English()
+            ? "Reload the current document and discard text not yet applied?"
+            : "Obnovit aktuální dokument a zahodit dosud nepoužité úpravy?");
+        if (ImGui::Button(T("Discard"))) {
+            st.DiscardJsonDraft();
+            st.discard_json_confirm_pending = false;
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::SameLine();
+        if (ImGui::Button(T("Cancel"))) {
+            st.discard_json_confirm_pending = false;
             ImGui::CloseCurrentPopup();
         }
         ImGui::EndPopup();
@@ -3767,8 +3846,8 @@ inline void HandleKeyboardShortcuts(ConfiguratorState &st) {
     if (ImGui::Shortcut(ImGuiKey_S | ImGuiMod_Ctrl)) {
         if (st.path.empty())
             st.action_msg = T("No file path set. Type a path above first.");
-        else
-            st.SaveToFile(st.path);
+        else if (st.SaveToFile(st.path))
+            OfferDownload(st);
     }
     if (ImGui::Shortcut(ImGuiKey_Z | ImGuiMod_Ctrl | ImGuiMod_Shift) ||
         ImGui::Shortcut(ImGuiKey_Y | ImGuiMod_Ctrl)) {
@@ -3847,19 +3926,56 @@ inline void OfferDownload(ConfiguratorState &st) {
 #endif
 }
 
-inline void LaunchConfiguredSimulator(ConfiguratorState &st) {
+inline bool CanLaunchConfiguredSimulator(ConfiguratorState &st) {
+    st.launch_message.clear();
+    if (!st.RequireAppliedJsonDraft())
+        return false;
     if (st.last_validated_version != st.doc_version)
         st.RefreshValidation();
     if (!st.valid) {
         st.action_msg =
             T("Cannot launch: the configuration is invalid (see above).");
-    } else if (st.path.empty()) {
+        return false;
+    }
+    return true;
+}
+
+// Keep the transferable snapshot independent of the source document.
+// The browser may refuse to open the destination or the user may cancel
+// replacing it; even a successful handoff is not an explicit Save.
+template <typename Transfer>
+inline bool TransferConfiguratorDocument(ConfiguratorState &st, Transfer transfer) {
+    if (!CanLaunchConfiguredSimulator(st))
+        return false;
+    const std::string filename = std::filesystem::path(st.path).filename().string();
+    if (!transfer(st.doc.dump(2), filename.empty() ? "cpu.json" : filename)) {
+        st.launch_message = I18n::English()
+            ? "Could not open the simulator. Allow pop-ups and browser storage, or download the JSON and open it separately."
+            : "Simulátor se nepodařilo otevřít. Povolte vyskakovací okna a úložiště prohlížeče nebo stáhněte JSON a otevřete jej samostatně.";
+        return false;
+    }
+    st.launch_message = I18n::English()
+        ? "Configuration transfer requested. Confirm the tab switch if the browser asks. Save the source separately."
+        : "Konfigurace je připravena k předání. Pokud se prohlížeč zeptá, potvrďte přechod. Zdroj uložte samostatně.";
+    return true;
+}
+
+inline void LaunchConfiguredSimulator(ConfiguratorState &st) {
+#ifdef __EMSCRIPTEN__
+    TransferConfiguratorDocument(st, [](const std::string &json, const std::string &name) {
+        return WebPlatform::OpenOtherPage("cpu_sim", json, name);
+    });
+#else
+    if (!CanLaunchConfiguredSimulator(st))
+        return;
+    if (st.path.empty()) {
         st.action_msg =
             T("Cannot launch: save the configuration to a file first.");
     } else if (st.SaveToFile(st.path)) {
         AppLauncher::LaunchSiblingApp(st.argv0.c_str(), "cpu_sim",
                                       st.path, st.launch_message);
     }
+#endif
 }
 
 inline void DrawTopBar(ConfiguratorState &st) {
@@ -3911,13 +4027,13 @@ inline void DrawTopBar(ConfiguratorState &st) {
         RequestLoad(st, uploaded);
 #endif
     ImGui::SameLine();
-    ImGui::BeginDisabled(!st.history.canUndo());
+    ImGui::BeginDisabled(st.HasJsonDraft() || !st.history.canUndo());
     if (ImGui::Button(T("Undo (Ctrl+Z)"))) {
         DoUndo(st);
     }
     ImGui::EndDisabled();
     ImGui::SameLine();
-    ImGui::BeginDisabled(!st.history.canRedo());
+    ImGui::BeginDisabled(st.HasJsonDraft() || !st.history.canRedo());
     if (ImGui::Button(T("Redo (Ctrl+Y)"))) {
         DoRedo(st);
     }
@@ -3957,7 +4073,7 @@ inline void DrawTopBar(ConfiguratorState &st) {
         ImGui::TextColored(ImVec4(1.0f, 0.3f, 0.3f, 1.0f), "%s",
                            st.validation_msg.c_str());
     ImGui::SameLine();
-    if (st.dirty)
+    if (st.HasUnsavedWork())
         ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.2f, 1.0f), "%s", T("(unsaved "
                                                           "changes)"));
     if (!st.action_msg.empty()) {
@@ -4065,11 +4181,14 @@ inline void UI_Configurator(ConfiguratorState &st) {
     // widths: a fixed, readable width instead (multi-line boxes and
     // explicit SetNextItemWidth calls are unaffected).
     ImGui::PushItemWidth(ImGui::GetFontSize() * 16.0f);
-    const bool forms_available = !st.document_type_error;
-    if (forms_available)
+    if (!st.document_type_error && !st.HasJsonDraft())
         ConfiguratorDetail::HandleKeyboardShortcuts(st);
     const float topbar_y0 = ImGui::GetCursorScreenPos().y;
     ConfiguratorDetail::DrawTopBar(st);
+    // Open, undo and redo may have replaced the document in this same frame.
+    if (st.last_validated_version != st.doc_version)
+        st.RefreshValidation();
+    const bool forms_available = !st.document_type_error && !st.HasJsonDraft();
     ImGui::Separator();
     {
         const ImGuiWindow *w = ImGui::GetCurrentWindow();
@@ -4078,10 +4197,14 @@ inline void UI_Configurator(ConfiguratorState &st) {
     }
     if (forms_available)
         ConfiguratorDetail::DrawProcessorGuide(st);
+    else if (st.document_type_error)
+        ImGui::TextWrapped("%s", I18n::English()
+            ? "This configuration cannot be read. Open Problems for details, then fix it in the JSON tab."
+            : "Konfiguraci nelze načíst. Podrobnosti najdeš v záložce Problémy a chybu můžeš opravit v záložce JSON.");
     else
         ImGui::TextWrapped("%s", I18n::English()
-            ? "Some JSON fields have the wrong type. Open Problems for details, then fix them in the JSON tab."
-            : "Některá pole JSON mají nesprávný typ. Podívejte se do záložky Problémy a opravte je v záložce JSON.");
+            ? "Apply or discard the JSON draft to return to the forms."
+            : "Pro návrat k formulářům použij nebo zahoď rozepsané změny JSON.");
     if (ImGui::BeginTabBar("ConfiguratorTabs")) {
         {
             const ImGuiWindow *w = ImGui::GetCurrentWindow();
@@ -4165,6 +4288,7 @@ inline void UI_Configurator(ConfiguratorState &st) {
     }
     ConfiguratorDetail::RenderDeleteModal(st);
     ConfiguratorDetail::RenderOpenConfirmModal(st);
+    ConfiguratorDetail::RenderDiscardJsonModal(st);
     ConfiguratorDetail::RenderQuitModal(st);
     ImGui::PopItemWidth();
     ImGui::End();

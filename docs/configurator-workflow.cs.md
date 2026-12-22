@@ -28,4 +28,4 @@ V blokovém editoru vložte `if`, `assign` nebo `call` z palety; bloky lze přet
 
 ## 4. Kontrola a spuštění
 
-Otevřete **Problémy**, projděte hlášené chyby a kliknutím přejděte na odpovídající pole. Po opravě soubor uložte a použijte **Spustit simulátor s konfigurací**. Karta může obsahovat varování; pokud je konfigurace platná a varování rozumíte, seznam nemusí být prázdný. V simulátoru zkuste krátký program s ručně ověřitelným výsledkem a sledujte registry, paměť, mikrooperace a periferie. Viz [ovládání simulátoru](simulator-guide.cs.md) a [kontrolní seznam UX](ux-verification.cs.md).
+Otevřete **Problémy**, projděte hlášené chyby a kliknutím přejděte na odpovídající pole. Po opravě použijte **Spustit simulátor s konfigurací**. Pro trvalou kopii použijte **Uložit**; spuštění na webu jen předá model a zdrojový soubor neuloží. Karta může obsahovat varování; pokud je konfigurace platná a varování rozumíte, seznam nemusí být prázdný. V simulátoru zkuste krátký program s ručně ověřitelným výsledkem a sledujte registry, paměť, mikrooperace a periferie. Viz [ovládání simulátoru](simulator-guide.cs.md) a [kontrolní seznam UX](ux-verification.cs.md).
