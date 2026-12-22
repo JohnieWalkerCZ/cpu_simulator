@@ -1,3 +1,6 @@
+// Keep this console test's plain main() on Windows. SDL.h otherwise
+// renames it to SDL_main and the linker looks for WinMain.
+#define SDL_MAIN_HANDLED
 #include "ui/ui_assembler.hpp"
 #include "ui/ui_peripherals.hpp"
 #include "ui/value_guide.hpp"
