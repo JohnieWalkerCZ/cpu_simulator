@@ -309,9 +309,6 @@ inline void UI_ControlTower(CPU &cpu, GUIState &state,
             AfterTimeTravel(state);
         }
         ImGui::EndDisabled();
-        if (!live && std::any_of(cpu.get_config().peripherals.begin(), cpu.get_config().peripherals.end(),
-            [](const PeripheralDef &device) { return device.type != "declarative"; }))
-            ImGui::TextWrapped("%s", T("The timeline restores the CPU and declarative devices. Display contents and keyboard input are not rewound."));
     }
 
     if (!state.cpu_error_message.empty()) {

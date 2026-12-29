@@ -120,6 +120,7 @@ int main(int argc, char **argv) {
 #endif
 
     GUIState gui;
+    gui.history.set_extra_state(&p_state);
     cpu.get_executor().set_watchpoint_callback(
         [&gui](word_t address, bool is_write) {
             const auto &watchpoints =

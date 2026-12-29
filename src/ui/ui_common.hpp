@@ -86,6 +86,22 @@ struct StackFrameState {
     std::vector<word_t> frame_boundaries; // assumes a descending stack
 };
 
+// Frame buffer of a "color_display": raw pixel values (format.bits() wide),
+// row-major, plus the registers of its "registers" mode.
+struct PixelBuffer {
+    int width = 8, height = 8;
+    PixelFormat format;
+    std::vector<uint32_t> raw;
+    uint32_t x = 0, y = 0, color = 0, color_hi = 0;
+};
+
+struct PeripheralsState {
+    std::unordered_map<std::string, std::string> console_buffers;
+    std::unordered_map<std::string, std::vector<bool>> led_matrices;
+    std::unordered_map<std::string, PixelBuffer> pixel_buffers;
+    std::unordered_map<std::string, uint64_t> key_states;
+};
+
 struct GUIState {
     // Shared with the background CPU worker thread (see RunCPUWorkerLoop) --
     // accessed from both the UI thread and the worker, so these are atomic
@@ -111,7 +127,7 @@ struct GUIState {
     float zoom = 1.0f;
     ImVec2 pan = ImVec2(0.0f, 0.0f);
 
-    ExecutionHistory history; // timeline for STEP BACK and the slider
+    ExecutionHistory<PeripheralsState> history; // timeline for STEP BACK and the slider
     std::unordered_set<word_t, WordHash> breakpoints;
     std::unordered_set<word_t, WordHash> read_watchpoints;
     std::unordered_set<word_t, WordHash> write_watchpoints;
@@ -153,22 +169,6 @@ struct GUIState {
     UITheme active_theme = UITheme::MODERN_DARK;
     BusHighlighter highlighter;
     StackFrameState stack_frames;
-};
-
-// Frame buffer of a "color_display": raw pixel values (format.bits() wide),
-// row-major, plus the registers of its "registers" mode.
-struct PixelBuffer {
-    int width = 8, height = 8;
-    PixelFormat format;
-    std::vector<uint32_t> raw;
-    uint32_t x = 0, y = 0, color = 0, color_hi = 0;
-};
-
-struct PeripheralsState {
-    std::unordered_map<std::string, std::string> console_buffers;
-    std::unordered_map<std::string, std::vector<bool>> led_matrices;
-    std::unordered_map<std::string, PixelBuffer> pixel_buffers;
-    std::unordered_map<std::string, uint64_t> key_states;
 };
 
 inline std::string FormatHexValue(word_t val, int width) {

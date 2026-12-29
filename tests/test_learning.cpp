@@ -88,6 +88,39 @@ int main() {
         PeripheralsState preset_devices;
         CHECK(AssembleAndLoad(preset_cpu, preset_gui, preset_devices, example.c_str(), true));
     }
+    {
+        auto preset = Config::from_file("../configs/8bit.json");
+        CPU history_cpu(preset);
+        GUIState history_gui;
+        PeripheralsState devices;
+        history_gui.history.set_extra_state(&devices);
+        devices.console_buffers["display"] = "A";
+        devices.led_matrices["grid"] = {true, false};
+        devices.pixel_buffers["screen"].raw = {1, 2};
+        devices.key_states["input"] = 65;
+        history_gui.history.record(history_cpu);
+        devices.console_buffers["display"] += "B";
+        devices.led_matrices["grid"][1] = true;
+        devices.pixel_buffers["screen"].raw[0] = 3;
+        devices.key_states["input"] = 0;
+        CHECK(history_gui.history.step_back(history_cpu));
+        CHECK(devices.console_buffers["display"] == "A");
+        CHECK(!devices.led_matrices["grid"][1]);
+        CHECK(devices.pixel_buffers["screen"].raw[0] == 1);
+        CHECK(devices.key_states["input"] == 65);
+        history_gui.history.seek(history_cpu, history_gui.history.size() - 1);
+        CHECK(devices.console_buffers["display"] == "AB");
+        CHECK(devices.led_matrices["grid"][1]);
+        CHECK(devices.pixel_buffers["screen"].raw[0] == 3);
+        CHECK(devices.key_states["input"] == 0);
+        CHECK(history_gui.history.step_back(history_cpu));
+        history_gui.history.record(history_cpu);
+        devices.console_buffers["display"] += "C";
+        CHECK(history_gui.history.step_back(history_cpu));
+        CHECK(devices.console_buffers["display"] == "A");
+        history_gui.history.seek(history_cpu, history_gui.history.size() - 1);
+        CHECK(devices.console_buffers["display"] == "AC");
+    }
     auto cfg = Config::from_file("../configs/8bit.json");
     for (auto &def : cfg.registers)
         if (def.name == "R0")
