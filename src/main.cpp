@@ -160,8 +160,12 @@ int main(int argc, char **argv) {
 #ifdef __EMSCRIPTEN__
     open_editor = WebPlatform::RunScript("new URLSearchParams(location.search).get('editor') || ''") == "1";
 #endif
-    if (!open_editor && active_preset == "8bit.json" && cfg.name == "8-Bit")
-        AssembleAndLoad(cpu, gui, p_state, kAdditionSample, true);
+    if (!open_editor && !active_preset.empty()) {
+        const std::string sample = active_preset == "8bit.json" && cfg.name == "8-Bit"
+                                       ? kAdditionSample : TeachingExample(cfg);
+        if (!sample.empty())
+            AssembleAndLoad(cpu, gui, p_state, sample.c_str(), true);
+    }
 
     Tour::Init(teaching ? "sim-simplified2" : "sim1",
                teaching ? Tour::SimplifiedSimulatorSteps() : Tour::SimulatorSteps(),

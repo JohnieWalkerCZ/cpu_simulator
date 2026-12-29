@@ -81,8 +81,12 @@ int main() {
                 CHECK(!Learning::Describe(cfg, op, fields).empty());
         }
         const auto example = TeachingExample(cfg);
-        if (!example.empty())
-            CHECK(!assembler.assemble(example).empty());
+        CHECK(!example.empty());
+        CHECK(!assembler.assemble(example).empty());
+        CPU preset_cpu(cfg);
+        GUIState preset_gui;
+        PeripheralsState preset_devices;
+        CHECK(AssembleAndLoad(preset_cpu, preset_gui, preset_devices, example.c_str(), true));
     }
     auto cfg = Config::from_file("../configs/8bit.json");
     for (auto &def : cfg.registers)
