@@ -60,7 +60,7 @@ inline void DrawInstructionControls(CPU &cpu, GUIState &state, bool teaching = f
             SimulationTooltip(T("Prepare the code in the editor first."));
     }
 
-    if (teaching) ImGui::SameLine();
+    ImGui::SameLine();
     DrawStepControl(cpu, state, T("Next instruction"), false);
 }
 
@@ -247,6 +247,16 @@ inline void DrawInterruptGuide(const CPU &cpu) {
     ImGui::TreePop();
 }
 
+inline void DrawControlDivider() {
+    const ImVec2 start = ImGui::GetCursorScreenPos();
+    const float width = ImGui::GetContentRegionAvail().x;
+    const float y = start.y + 2.0f;
+    ImGui::GetWindowDrawList()->AddLine(
+        ImVec2(start.x, y), ImVec2(start.x + width, y),
+        ImGui::GetColorU32(ImVec4(0.42f, 0.48f, 0.60f, 0.90f)), 2.0f);
+    ImGui::Dummy(ImVec2(width, 7.0f));
+}
+
 inline void UI_ControlTower(CPU &cpu, GUIState &state,
                             PeripheralsState &p_state,
                             const std::string &config_path = "",
@@ -254,11 +264,14 @@ inline void UI_ControlTower(CPU &cpu, GUIState &state,
     ImGui::Begin(I18n::Win("Control Tower"));
 
     DrawInstructionControls(cpu, state);
+    ImGui::SameLine();
     DrawStepControl(cpu, state, T("Next micro-op"), true);
-
+    ImGui::SameLine();
     DrawStepBack(cpu, state);
     ImGui::SameLine();
     DrawResetControl(cpu, state, p_state);
+
+    DrawControlDivider();
 
     // Timeline: every recorded state; the right end is the newest. While
     // looking at the past, stepping continues from there and drops the rest.
@@ -270,21 +283,32 @@ inline void UI_ControlTower(CPU &cpu, GUIState &state,
         const int cycle = position < static_cast<int>(state.history.size())
                               ? state.history.cycle_at(static_cast<size_t>(position))
                               : cpu.get_executor().get_total_cycles();
-        ImGui::SetNextItemWidth(-160.0f);
+        const bool can_return_to_latest =
+            !live && state.history.cursor() + 1 < state.history.size();
+        const std::string cycle_label = Tf("Timeline: cycle {}", cycle);
+        const float spacing = ImGui::GetStyle().ItemSpacing.x;
+        const float label_width = ImGui::CalcTextSize(cycle_label.c_str()).x;
+        const float latest_width = ImGui::CalcTextSize(T("Latest")).x +
+            ImGui::GetStyle().FramePadding.x * 2.0f + 6.0f;
+        const float reserved_width = label_width + latest_width + spacing * 2.0f + 16.0f;
+        ImGui::SetNextItemWidth(std::max(40.0f,
+            ImGui::GetContentRegionAvail().x - reserved_width));
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(5.0f, 1.0f));
         if (ImGui::SliderInt("##timeline", &position, 0, last, "") &&
             !(live && position == last)) {
             state.history.seek(cpu, static_cast<size_t>(position));
             AfterTimeTravel(state);
         }
+        ImGui::PopStyleVar();
         ImGui::SameLine();
-        ImGui::Text(T("Timeline: cycle %d"), cycle);
-        if (!live && state.history.cursor() + 1 < state.history.size()) {
-            ImGui::SameLine();
-            if (ImGui::SmallButton(T("Latest"))) {
-                state.history.seek(cpu, state.history.size() - 1);
-                AfterTimeTravel(state);
-            }
+        ImGui::TextUnformatted(cycle_label.c_str());
+        ImGui::SameLine();
+        ImGui::BeginDisabled(!can_return_to_latest);
+        if (ImGui::SmallButton(T("Latest")) && can_return_to_latest) {
+            state.history.seek(cpu, state.history.size() - 1);
+            AfterTimeTravel(state);
         }
+        ImGui::EndDisabled();
         if (!live && std::any_of(cpu.get_config().peripherals.begin(), cpu.get_config().peripherals.end(),
             [](const PeripheralDef &device) { return device.type != "declarative"; }))
             ImGui::TextWrapped("%s", T("The timeline restores the CPU and declarative devices. Display contents and keyboard input are not rewound."));
@@ -300,7 +324,7 @@ inline void UI_ControlTower(CPU &cpu, GUIState &state,
         }
     }
 
-    ImGui::Separator();
+    DrawControlDivider();
     ImGui::Text("%s", T("Execution mode:"));
     if (ImGui::RadioButton(T("Instruction-by-Instruction"), !state.run_by_uop)) {
         state.run_by_uop = false;
@@ -310,7 +334,7 @@ inline void UI_ControlTower(CPU &cpu, GUIState &state,
         state.run_by_uop = true;
     }
 
-    ImGui::Separator();
+    DrawControlDivider();
     const char *speed_unit = state.run_by_uop ? T("%.1f Hz (Clock Cycles)")
                                               : T("%.1f IPS (Instructions/s)");
     float speed = state.clock_speed.load();
